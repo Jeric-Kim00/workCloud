@@ -134,6 +134,64 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .slug-input input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--color-text-default); padding: 0 12px; font: inherit; font-size: 14px; letter-spacing: -0.4px; }
 .slug-input input::placeholder { color: var(--color-text-neutral); }
 
+/* 교육 (e러닝) */
+.lms-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; align-items: center; background: var(--color-primary-light-ghost); border: 1px solid var(--color-borders-primary); border-radius: 16px; padding: 24px; }
+.lms-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lms-chip { border: 1px solid var(--color-borders-default); background: var(--color-bg-default); color: var(--color-text-light); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
+.lms-chip:hover { background: var(--color-gray-light); }
+.lms-chip[aria-pressed="true"] { background: var(--color-primary-default); border-color: var(--color-primary-default); color: var(--color-text-button-fill-text); font-weight: 600; }
+.lms-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.lms-card { display: flex; flex-direction: column; background: var(--color-bg-default); border: 1px solid var(--color-borders-default); border-radius: 16px; overflow: hidden; min-width: 0; }
+.lms-cover { position: relative; height: 96px; padding: 16px 20px; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; background: var(--color-primary-light-ghost); }
+.lms-cover.sales { background: var(--color-informative-light-ghost); }
+.lms-cover.tech { background: var(--color-success-light-ghost); }
+.lms-cover.practice { background: var(--color-gray-light); }
+.lms-cover-no { position: absolute; left: 20px; bottom: 6px; font-size: 44px; line-height: 1; font-weight: 700; opacity: .14; color: var(--color-text-default); font-variant-numeric: tabular-nums; }
+.lms-card-body { display: flex; flex-direction: column; gap: 8px; padding: 20px; flex: 1; }
+.lms-card-foot { margin-top: auto; padding-top: 8px; display: flex; flex-direction: column; gap: 10px; }
+.lms-res { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; padding: 16px 0; }
+.lms-res + .lms-res { border-top: 1px solid var(--color-borders-default); }
+.lms-player { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
+.lms-toc { position: sticky; top: calc(76px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 4px; background: var(--color-bg-default); border: 1px solid var(--color-borders-default); border-radius: 16px; padding: 12px; }
+.lms-toc-item { display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; background: none; border: 0; border-radius: 10px; padding: 10px; cursor: pointer; font: inherit; color: var(--color-text-default); }
+.lms-toc-item:hover:not(:disabled) { background: var(--color-gray-light); }
+.lms-toc-item[aria-current="true"] { background: var(--color-primary-light-ghost); }
+.lms-toc-item:disabled { cursor: not-allowed; color: var(--color-text-neutral); }
+.lms-mark { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1px solid var(--color-borders-default); background: var(--color-bg-default); color: var(--color-text-neutral); }
+.lms-mark.done { background: var(--color-primary-default); border-color: var(--color-primary-default); color: var(--color-text-button-fill-text); }
+.lms-toc-item[aria-current="true"] .lms-mark:not(.done) { border: 2px solid var(--color-borders-primary); color: var(--color-text-primary); }
+.lms-main { display: flex; flex-direction: column; gap: 20px; padding: 32px; }
+.lms-body { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+.lms-body h3 { margin: 10px 0 0; }
+.lms-body p { margin: 0; line-height: 1.7; }
+.lms-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; line-height: 1.7; list-style: disc; }
+ol.lms-list { list-style: decimal; }
+.lms-tip { border-left: 4px solid var(--color-primary-default); background: var(--color-primary-light-ghost); border-radius: 0 12px 12px 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.lms-table td, .lms-table th { white-space: normal; }
+.lms-table td:first-child { white-space: nowrap; }
+.lms-table table { min-width: 480px !important; }
+.lms-q { border: 1px solid var(--color-borders-default); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.lms-opts { display: flex; flex-direction: column; gap: 8px; }
+.lms-opt { display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; border: 1px solid var(--color-borders-default); background: var(--color-bg-default); color: var(--color-text-default); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; line-height: 20px; letter-spacing: -0.4px; cursor: pointer; }
+.lms-opt:hover:not(:disabled) { background: var(--color-gray-light); }
+.lms-opt:disabled { cursor: default; }
+.lms-opt-no { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--color-gray-light); color: var(--color-text-light); }
+.lms-opt[aria-checked="true"] { border-color: var(--color-borders-primary); background: var(--color-primary-light-ghost); }
+.lms-opt[aria-checked="true"] .lms-opt-no { background: var(--color-primary-default); color: var(--color-text-button-fill-text); }
+.lms-opt.right { border-color: var(--color-success-default); background: var(--color-success-light-ghost); }
+.lms-opt.right .lms-opt-no { background: var(--color-success-default); color: #fff; }
+.lms-opt.wrong { border-color: var(--color-borders-danger); background: var(--color-danger-light-ghost); }
+.lms-opt.wrong .lms-opt-no { background: var(--color-danger-default); color: #fff; }
+.lms-nav { padding-top: 16px; border-top: 1px solid var(--color-borders-default); }
+.cert-scroll { overflow-x: auto; border: 1px solid var(--color-borders-default); border-radius: 8px; background: #fff; }
+.cert-scroll .cert { min-width: 640px; }
+@media (max-width: 960px) {
+  .lms-player { grid-template-columns: 1fr; }
+  .lms-toc { position: static; }
+  .lms-hero { grid-template-columns: 1fr; }
+  .lms-main { padding: 20px; }
+}
+
 @media (max-width: 1023px) {
   .admin-side { display: none; }
   .admin-tabs { display: block; padding: 12px var(--gutter-r) 0 var(--gutter-l); background: var(--color-bg-default); border-bottom: 1px solid var(--color-borders-default); overflow-x: auto; }
@@ -1308,6 +1366,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var reviewsQ = useCol('partners/' + uid + '/dealReviews');
     var rebatesQ = useCol('partners/' + uid + '/rebates');
     var custRevQ = useCol('partners/' + uid + '/customerReviews');
+    var learnersQ = useCol('deals/' + uid + '/learners');
+    var learningQ = useCol('deals/' + uid + '/learning');
+    var lvs = useState(null), lv = lvs[0], setLv = lvs[1];                 // 열어 둔 과정 { courseId, learnerId }
+    var lis = useState('main'), learnerId = lis[0], setLearnerId = lis[1];
+    var lmsPeople = lmsLearners(props.app, learnersQ.rows), lmsCert = lmsCerts(lmsPeople, learningQ.rows);
     var feePaidSum = custRevQ.rows.reduce(function (a, r) { return a + ((r.feePaid && Number(r.feePaid.amount)) || 0); }, 0);
     var reviews = useMemo(function () { var o = {}; reviewsQ.rows.forEach(function (r) { o[r.id] = r; }); return o; }, [reviewsQ.rows]);
     var deals = useMemo(function () {
@@ -1347,12 +1410,15 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var body;
     if (tab === '대시보드') {
       body = h(F, null,
+        !learningQ.loading && lmsCert.sales === 0 ? h(Notice, { kind: 'warn', title: '세일즈 인증을 받은 사람이 아직 없어요' }, h('div', { className: 'stack-s' },
+          'Registered 등급 요건은 세일즈 인증 1명이에요. 교육·자료 탭에서 「Timely 세일즈 기초」 과정을 마치면 인증돼요.',
+          h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setTab('교육·자료'); } }, '교육 바로가기')))) : null,
         h('div', { className: 'kpis' },
           Kpi('판매 실적 (계약 완료)', won(m.sales)), Kpi('진행 중 딜', m.open + '건'),
           Kpi('예상 수수료 합계', won(m.fee), '계약 완료 딜 기준'), Kpi('지급받은 수수료', won(feePaidSum), '본사 지급 기록 기준'), Kpi('현재 등급', partner.tier || 'Registered')),
         nt ? h('div', { className: 'box stack-s' },
           P('head-sm-bold', nt.name + ' 등급까지'),
-          P('body-md-regular muted', '판매 실적 기준 ' + won(nt.min) + ' · 인증 인력 ' + nt.people + '명(기술 ' + nt.tech + '명), 레퍼런스 ' + nt.refs + '건도 필요해요.'),
+          P('body-md-regular muted', '판매 실적 기준 ' + won(nt.min) + ' · 인증 인력 ' + nt.people + '명(기술 ' + nt.tech + '명), 레퍼런스 ' + nt.refs + '건도 필요해요. 지금 인증 인력은 ' + lmsCert.people + '명(기술 ' + lmsCert.tech + '명)이에요.'),
           h('div', { className: 'progress', role: 'progressbar', 'aria-valuenow': Math.min(100, Math.round(m.sales / nt.min * 100)), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: { width: Math.min(100, Math.round(m.sales / nt.min * 100)) + '%' } })),
           P('body-md-regular num', m.sales >= nt.min ? '판매 실적 기준을 채웠어요. 다음 재산정 때 인증 인력·레퍼런스와 함께 심사해요.' : Math.round(m.sales / nt.min * 100) + '% 달성 · 남은 금액 ' + won(nt.min - m.sales)))
           : h(Notice, { kind: 'ok', title: '최상위 등급이에요' }),
@@ -1374,9 +1440,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
               h(T.TD, null, h('span', { className: 'num' }, r.decision === '지급' ? won(r.amount) : '-')), h(T.TD, { className: 'wrap-cell' }, r.publicNote || '-'));
           }) }));
     } else if (tab === '교육·자료') {
-      var res = [['Timely 세일즈 기초', '필수 인증 · 제품 포지셔닝, 고객 유형별 제안 방법'], ['Timely AI 도입·구축', '기술 인증 · 고객 환경 구성, 사용자 관리, 운영'], ['Timely Router 연동', '기술 인증 · API 연동, 모델 라우팅, 비용 관리'],
-        ['제품 소개서', 'Timely AI · Timely Router 소개 자료'], ['제안서 템플릿', '기업용 · 공공기관용 제안서 양식'], ['파트너 수수료 기준표', '파트너 정보 탭에서 우리 회사 수수료율을 확인할 수 있어요']];
-      body = h('div', { className: 'grid' }, res.map(function (r) { return h('div', { key: r[0], className: 'box tight stack-s' }, P('body-lg-bold', r[0]), P('body-md-regular muted', r[1]), P('body-sm-regular neutral', '데모에서는 자료 파일이 없어요.')); }));
+      body = learningQ.loading || learnersQ.loading ? P('body-md-regular muted', '불러오는 중이에요.')
+        : h(PortalLearning, { uid: uid, partner: partner, app: props.app, learners: learnersQ.rows, records: learningQ.rows, learnerId: learnerId, onLearner: setLearnerId, onTab: setTab,
+            onOpen: function (courseId, lid) { setLv({ courseId: courseId, learnerId: lid }); window.scrollTo(0, 0); } });
     } else {
       var a = props.app || {};
       body = h(F, null,
@@ -1392,7 +1458,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
           .map(function (kv) { return h(F, { key: kv[0] }, h('dt', null, kv[0]), h('dd', null, kv[1] || '-')); }))),
         h(PartnerBadgeBox, { tier: partner.tier || 'Registered' }),
         h('div', { className: 'stack-s' }, P('head-sm-bold', '우리 회사 수수료율'), P('body-md-regular muted', '본사가 정한 영업 이관 수수료율이에요. 타임리가 고객 대금을 받은 뒤 수금액에 적용해요. 같은 고객의 딜을 합산할지는 본사가 판단해요.')),
-        h('div', { style: { maxWidth: 560 } }, h(PricingTable, { pricing: pricingOf(partner) })));
+        h('div', { style: { maxWidth: 560 } }, h(PricingTable, { pricing: pricingOf(partner) })),
+        auth.user ? h(StaffAccountBox, { uid: uid, user: auth.user, partner: true }) : null);
     }
 
     var stageModal = stageAsk.open && pendingStage ? h(ConfirmModal, {
@@ -1403,6 +1470,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       onConfirm: function () { stageAsk.run(function () { return saveStage(pendingStage.deal, pendingStage.value).catch(function () {}); }).then(function () { setPendingStage(null); }); }
     }) : null;
 
+    if (lv) {
+      var lvLearner = lmsPeople.filter(function (l) { return l.id === lv.learnerId; })[0] || lmsPeople[0];
+      return h(CoursePlayer, { key: lvLearner.id + lv.courseId, uid: uid, course: COURSE_BY_ID[lv.courseId], learner: lvLearner, company: partner.company || (props.app || {}).company,
+        rec: learningQ.rows.filter(function (r) { return r.id === lmsKey(lvLearner.id, lv.courseId); })[0] || null,
+        onExit: function () { setLv(null); setTab('교육·자료'); window.scrollTo(0, 0); } });
+    }
     if (qv && qv.mode === 'edit') return h(QuoteBuilder, { key: qv.init.quote.number, uid: uid, tier: partner.tier || 'Registered', init: qv.init, onExit: exitQuote, onIssued: function (d, issue) { openIssued(d, issue, true); } });
     if (qv && qv.mode === 'issued') return h(IssuedQuote, { key: qv.issue.number, doc: qv.doc, issue: qv.issue, fresh: qv.fresh, onExit: exitQuote, onCopy: openCopyQuote });
     var infoModal = infoEdit ? h(PartnerInfoModal, { uid: uid, app: props.app, onClose: function () { setInfoEdit(false); },
@@ -1413,6 +1486,640 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       h('div', { className: 'portal-head' }, PageHead('파트너 포털', (partner.company || '파트너') + ' · ' + (partner.tier || 'Registered') + ' 등급', h(BadgeImg, { tier: partner.tier || 'Registered', height: 44 }))),
       h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: ['대시보드', '고객사 진행', '견적서', '딜 등록·관리', '리베이트', '교육·자료', '파트너 정보'], value: tab, onChange: function (x) { if (x !== '견적서') setQuoteQuery(null); setTab(x); } })),
       body);
+  }
+
+  /* ───────── 교육 (e러닝) ─────────
+     과정·차시·평가 문항은 이 파일에 들어 있다. 내용의 근거는 benchmark.md 5장 정책안과 이 데모의 화면 동작이다.
+     수강 기록은 파트너가 쓰는 자리에 둔다: deals/<파트너>/learners/<수강생>, deals/<파트너>/learning/<수강생>__<과정>.
+     평가 채점은 화면에서 한다. 실제 서비스에서는 서버가 채점하고 인증을 발급해야 한다. */
+  var LMS_PASS = 80;   // 평가 합격 기준(점)
+  var LMS_TRACK = { required: ['필수', 'red'], sales: ['세일즈 인증', 'primary'], tech: ['기술 인증', 'blue'], practice: ['실무', 'gray'] };
+  var LMS_FILTERS = [['all', '전체'], ['required', '필수'], ['cert', '인증 과정'], ['practice', '실무']];
+  // 수료증 로고: 공식 브랜드 에셋(logo-timely.svg). 여백만 줄였고(viewBox) path는 그대로다.
+  var TIMELY_LOGO_SVG = '<svg width="443.191" height="109.047" viewBox="40 52.8789 443.191 109.047" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_557_6)"><path d="M434.299 79.8026C439.743 93.4455 446.71 109.212 452.155 123.443H452.661C458.474 109.167 464.427 93.6713 470.517 79.8026H482.42L445.833 161.029H434.576L446.987 134.103L422.396 79.8026H434.299ZM367.409 78.0412C382.495 78.0413 392.599 87.8444 394.398 101.216V112.374H355.136V112.419C351.215 112.419 348.538 113.143 348.538 116.756C348.539 123.577 356.751 130.761 368.655 130.761C380.557 130.761 388.031 126.063 391.815 121.726H392.091L391.953 131.393C388.676 134.872 380.556 140.428 368.146 140.428C349.923 140.428 336.867 127.914 336.866 109.303C336.866 90.6907 349.924 78.0415 367.409 78.0412ZM205.507 69.0089H183.797V138.714H172.632V69.0089H146.058V59.3417H205.507V69.0089ZM415.796 138.714H405.046V59.3417H415.796V138.714ZM225.346 138.712H214.596V79.8036H225.346V138.712ZM306.029 78.3557C319.592 78.3559 327.435 87.7976 327.436 104.015L327.298 103.97V138.71H316.548V106.952C316.548 91.6827 310.965 87.255 303.259 87.255C296.063 87.2556 289.096 93.716 289.096 108.578V138.71H278.347V106.952C278.347 91.6828 272.902 87.2551 265.198 87.255C258.001 87.2555 251.034 93.7158 251.033 108.578V138.71H240.283V79.8016H248.635L249.65 90.2368C252.187 84.545 258.278 78.356 268.012 78.3557C277.746 78.3559 284.206 83.5512 287.02 91.1405C289.281 85.0872 295.648 78.356 306.029 78.3557ZM366.67 87.3928C354.998 87.3932 348.446 95.434 347.662 107.089C349.322 105.463 352.091 104.243 356.658 104.243H383.878C383.878 95.2079 377.558 87.3928 366.67 87.3928ZM219.946 52.8789C224.237 52.8789 227.56 55.8603 227.56 59.7002C227.559 63.5398 224.283 66.6573 219.946 66.6573C215.611 66.6567 212.473 63.5395 212.472 59.7002C212.472 55.8607 215.657 52.8795 219.946 52.8789Z" fill="black"/><path d="M117 101.798C117 102.754 116.225 103.529 115.27 103.529H95.8839C95.5168 103.529 95.1592 103.645 94.8628 103.862L76.2287 117.484C75.5531 117.978 75.9025 119.048 76.7392 119.048H87.1058C88.0614 119.048 88.8361 119.822 88.8361 120.778V137.757C88.8361 138.712 88.0614 139.487 87.1058 139.487H66.154C65.1984 139.487 64.4237 138.712 64.4237 137.757V119.923C64.4237 119.373 64.6857 118.855 65.1293 118.529L85.7063 103.408C86.1499 103.082 86.4119 102.564 86.4119 102.014V83.3054C86.4119 82.3497 85.6373 81.5751 84.6817 81.5751H41.7303C40.7747 81.5751 40 80.8004 40 79.8448V61.7303C40 60.7747 40.7747 60 41.7303 60H69.9926C70.5418 60 71.0583 60.2607 71.3844 60.7024L86.2801 80.8727C86.6062 81.3144 87.1227 81.5751 87.6719 81.5751H115.27C116.225 81.5751 117 82.3497 117 83.3054V101.798Z" fill="black"/></g><defs><clipPath id="clip0_557_6"><rect width="443.191" height="109.047" fill="white" transform="translate(40 52.8789)"/></clipPath></defs></svg>';
+  var LMS_TIER_ROWS = TIERS.map(function (t, i) {
+    return [t.name, i === 0 ? '조건 없음 (파트너 계약 체결)' : won(t.min) + ' 이상', i === 0 ? '1명 (세일즈 기초)' : t.people + '명 (기술 ' + t.tech + '명 포함)', t.refs ? t.refs + '건' : '-'];
+  });
+  var COURSES = [
+    { id: 'start', track: 'required', title: '파트너 프로그램 시작하기',
+      summary: '계약 구조, 등급과 혜택, 수수료, 포털 사용법을 익히는 온보딩 과정이에요.',
+      goals: ['타임리 총계약과 영업 이관 수수료 구조를 설명할 수 있어요.', '등급 기준과 등급별 혜택을 알아요.', '포털의 탭마다 무엇을 하는지 알아요.'],
+      lessons: [
+        { id: 'l1', title: '프로그램 한눈에 보기', minutes: 5, blocks: [
+          ['p', 'Timely Partner Network는 기업과 공공기관에 Timely AI와 Timely Router를 소개하고 영업하는 파트너 프로그램이에요. 두 제품을 하나의 프로그램으로 운영하고, 가입비는 없어요.'],
+          ['h', '파트너가 다루는 두 제품'],
+          ['table', ['제품', '무엇인가요', '주로 만나는 고객'], [
+            ['Timely AI', '일반기업, 공공기관, 공기업이 도입해 구성원과 국민 같은 최종 사용자에게 AI 서비스를 제공하는 플랫폼', 'AI 서비스를 조직에 도입하려는 고객'],
+            ['Timely Router', '여러 LLM을 하나의 API로 연결해 쓰는 서비스', 'AI를 대규모로 쓰면서 모델 선택, 비용, 운영 관리를 단순하게 하려는 고객']]],
+          ['h', '계약 구조: 타임리 총계약 + 영업 이관 수수료'],
+          ['ol', ['파트너가 고객을 발굴하고 영업해요.', '계약 단계가 되면 파트너가 타임리에 계약 이관을 요청해요.', '타임리가 고객과 직접 계약하고 대금을 받아요.', '타임리가 대금을 수금한 뒤 파트너에게 영업 이관 수수료를 지급해요.']],
+          ['tip', '꼭 기억할 점', '고객 계약의 주체는 타임리예요. 파트너는 고객에게 대금을 받지 않고, 타임리에게 수수료를 받아요.'],
+          ['check', { q: '고객과 계약을 맺는 주체는 누구인가요?', o: ['파트너', '타임리', '고객이 고른 쪽'], a: 1, why: '타임리가 고객과 총계약을 맺고 대금을 받아요. 파트너는 영업한 고객의 계약을 타임리에 이관해요.' }]] },
+        { id: 'l2', title: '등급과 혜택', minutes: 6, blocks: [
+          ['p', '등급은 3단계예요. 최근 12개월 누적 계약금액(판매 실적), 인증 인력, 고객 레퍼런스를 기준으로 연 1회 재산정해요.'],
+          ['table', ['등급', '판매 실적', '인증 인력', '고객 레퍼런스'], LMS_TIER_ROWS],
+          ['h', '등급별 혜택'],
+          ['ul', ['Registered: 딜 규모별 영업 이관 수수료, 딜 등록·보호, 파트너 포털, 온라인 교육·세일즈 키트, 고객 시연용 데모 환경', 'Advanced: Registered 혜택 전체에 공동 영업(요청 시), PoC 크레딧, 파트너 디렉터리 등재가 더해져요.', 'Premier: Advanced 혜택 전체에 전담 파트너 매니저, 공동 사업계획·공동 마케팅(MDF), 신기능 사전 공개·로드맵 공유가 더해져요.']],
+          ['p', '판매 실적에는 Timely AI와 Timely Router 계약금액을 모두 넣어요. 인증 인력은 이 교육 화면에서 인증 과정을 수료한 수강생 수로 세요.'],
+          ['tip', '수수료율과 등급은 따로예요', '수수료율은 파트너마다 승인할 때 정해져요. 등급이 오르면 수수료율이 아니라 수수료 외 혜택이 늘어나요.']] },
+        { id: 'l3', title: '수수료와 리베이트', minutes: 6, blocks: [
+          ['p', '영업 이관 수수료는 타임리가 고객 대금을 수금한 뒤, 수금액에 파트너별 수수료율을 적용해 지급해요.'],
+          ['h', '수수료율이 정해지는 방식'],
+          ['ul', ['본사가 파트너를 승인할 때 파트너별 수수료율을 정해요. 우리 회사 수수료율은 포털 "파트너 정보" 탭에서 볼 수 있어요.', 'Timely AI는 딜 1건의 계약금액 구간에 따라 다르게 적용해요. 구간은 5천만 원 미만, 5천만 원 이상 2억 원 미만, 2억 원 이상 5억 원 미만, 5억 원 이상 10억 원 미만이고, 10억 원 이상은 별도 협의예요.', 'Timely Router는 파트너별 단일 수수료율을 써요. 정해지지 않았으면 "별도 협의"로 보여요.', '같은 고객의 딜을 합산해 구간을 정할지는 본사가 딜마다 판단해요.']],
+          ['h', '리베이트'],
+          ['p', '정해진 비율은 없어요. 본사가 판매 실적 같은 정량 지표와 공동 영업 참여, 레퍼런스 확보 같은 정성 평가를 함께 보고 결정해요. 결과는 포털 "리베이트" 탭에서 확인해요.'],
+          ['tip', '대시보드의 두 숫자', '"예상 수수료 합계"는 계약 완료로 바꾼 딜 금액에 수수료율을 곱한 값이에요. "지급받은 수수료"는 본사가 실제 지급을 기록한 금액의 합계예요.'],
+          ['check', { q: '영업 이관 수수료는 언제 지급되나요?', o: ['딜을 등록한 날', '타임리와 고객이 계약한 날', '타임리가 고객 대금을 수금한 뒤'], a: 2, why: '수금액에 수수료율을 적용해요. 그래서 고객사 진행의 ⑦ 고객 대금 수금 다음에 ⑧ 수수료 지급이 와요.' }]] },
+        { id: 'l4', title: '파트너 포털 둘러보기', minutes: 5, blocks: [
+          ['p', '승인된 파트너는 포털에서 영업과 정산에 필요한 일을 모두 처리해요.'],
+          ['table', ['탭', '하는 일'], [
+            ['대시보드', '판매 실적, 예상 수수료와 지급받은 수수료, 다음 등급까지의 진행률을 봐요.'],
+            ['고객사 진행', '고객사마다 PoC, 계약, 정산 단계를 기록하고 지금 누가 처리할 차례인지 확인해요.'],
+            ['견적서', '고객에게 줄 견적서를 만들고 발행본을 보관해요.'],
+            ['딜 등록·관리', '영업 기회를 등록해 보호를 받고, 진행 단계를 관리해요.'],
+            ['리베이트', '본사가 결정한 리베이트 결과를 확인해요.'],
+            ['교육·자료', '과정을 학습하고 평가를 봐서 인증을 받아요. 학습 노트와 자료도 여기서 받아요.'],
+            ['파트너 정보', '담당자와 회사 정보를 고치고, 우리 회사 수수료율과 공식 파트너 배지를 확인해요.']]],
+          ['h', '승인 뒤 첫 주에 할 일'],
+          ['ol', ['이 과정과 "Timely 세일즈 기초"를 마쳐 세일즈 인증을 받아요.', '파트너 정보 탭에서 담당자와 회사 정보가 맞는지 확인해요.', '영업 중인 고객이 있으면 딜을 등록해 보호를 받아요.']]] }],
+      quiz: [
+        { q: '고객과 계약을 맺고 대금을 받는 주체는 누구인가요?', o: ['파트너', '타임리', '파트너와 타임리가 절반씩', '고객이 정한 쪽'], a: 1, why: '타임리가 고객과 총계약을 맺고 대금을 받은 뒤 파트너에게 영업 이관 수수료를 지급해요.' },
+        { q: 'Advanced 등급의 판매 실적 기준(최근 12개월 누적 계약금액)은 얼마인가요?', o: ['5천만 원 이상', '1억 원 이상', '5억 원 이상', '10억 원 이상'], a: 1, why: 'Advanced는 1억 원 이상, Premier는 5억 원 이상이에요.' },
+        { q: '등급은 얼마나 자주 재산정하나요?', o: ['매월', '분기마다', '반기마다', '연 1회'], a: 3, why: '최근 12개월 실적과 인증 인력, 레퍼런스를 기준으로 연 1회 재산정해요.' },
+        { q: '리베이트에 대한 설명으로 맞는 것은 무엇인가요?', o: ['등급마다 정해진 비율로 자동 지급돼요.', '정해진 비율 없이 본사가 정량 지표와 정성 평가를 함께 보고 결정해요.', '파트너가 금액을 정해 청구해요.', 'Premier 등급만 받을 수 있어요.'], a: 1, why: '정해진 비율은 없고, 결과는 포털 리베이트 탭에서 확인해요.' },
+        { q: '우리 회사 수수료율은 어디에서 확인하나요?', o: ['프로그램 소개 페이지', '포털의 파트너 정보 탭', '견적서 설정', '확인할 수 없어요'], a: 1, why: '수수료율은 파트너마다 달라서 소개 페이지에는 나오지 않고, 포털 파트너 정보 탭에 우리 회사 것만 보여요.' }] },
+
+    { id: 'sales', track: 'sales', cert: 'sales', title: 'Timely 세일즈 기초',
+      summary: '딜 등록과 보호, 고객사 진행 단계, 견적서까지 영업에 필요한 절차를 익혀요. 수료하면 세일즈 인증을 받아요.',
+      goals: ['딜을 등록하고 보호 기간을 관리할 수 있어요.', 'PoC부터 수수료 지급까지 8단계에서 내가 할 일을 알아요.', '고객 상황에 맞는 견적 유형을 고를 수 있어요.'],
+      lessons: [
+        { id: 'l1', title: '제품과 고객 유형', minutes: 6, blocks: [
+          ['p', '파트너는 Timely AI와 Timely Router를 함께 다뤄요. 고객이 무엇을 하려는지에 따라 소개할 제품이 달라져요.'],
+          ['table', ['고객이 하려는 일', '소개할 제품'], [
+            ['구성원이나 국민 같은 최종 사용자에게 AI 서비스를 제공하고 싶어요', 'Timely AI'],
+            ['이미 여러 LLM을 쓰고 있고, 하나의 API로 묶어 모델 선택과 비용, 운영을 관리하고 싶어요', 'Timely Router'],
+            ['둘 다 필요해요', '한 딜에 Timely AI 금액과 Timely Router 금액을 나눠 등록해요']]],
+          ['h', '고객 유형'],
+          ['p', '딜을 등록할 때 고객 유형을 골라요. 일반기업, 공공기관, 공기업으로 나누고 그 안에서 세부 유형을 골라요. 공공기관과 공기업 딜도 같은 프로그램, 같은 기준으로 등록해요.'],
+          ['h', '첫 만남에서 확인할 것'],
+          ['ul', ['누가 쓰나요? 최종 사용자가 누구이고 몇 명쯤인지 확인해요.', '지금 어떤 AI 모델을 얼마나 쓰고 있나요? Router 고객은 이용 규모가 견적의 출발점이에요.', '먼저 써 보고 결정하나요? PoC가 필요하면 고객사 진행의 PoC 단계부터 시작해요.', '비용을 미리 내나요, 쓴 만큼 내나요? 견적 유형(선불 PoC, 일반 라우터, 후불 라우터)이 여기서 갈려요.']]] },
+        { id: 'l2', title: '딜 등록과 보호', minutes: 7, blocks: [
+          ['p', '영업 기회를 찾으면 포털 "딜 등록·관리" 탭에서 딜을 등록해요. 본사가 검토해 승인하면 그날부터 보호가 시작돼요.'],
+          ['ol', ['딜 등록: 고객사명, 고객 유형, Timely AI 계약금액과 Timely Router 계약금액(부가세 별도), 예상 계약 시점, 진행 단계를 넣어요.', '본사 검토: 승인 또는 반려 결과가 딜 목록의 "등록 상태"에 보여요.', '보호: 승인일부터 90일 동안 보호돼요.', '연장: 제안서 제출이나 PoC 같은 진행 증빙이 있으면 90일을 한 번 연장해 최대 180일까지 보호돼요.']],
+          ['h', '진행 단계'],
+          ['p', '발굴, 제안, PoC, 협상, 계약 완료 순서예요. 단계는 파트너가 직접 바꿔요. "계약 완료"는 타임리와 고객의 계약이 체결된 뒤에 바꿔 주세요. 판매 실적과 등급 진행률에 바로 반영돼요.'],
+          ['h', '수수료율이 정해지는 기준'],
+          ['ul', ['Timely AI 수수료 구간은 딜의 Timely AI 계약금액으로 판단해요.', '같은 고객의 딜을 합산해 구간을 정할지는 본사가 판단하고, 딜 목록의 "동일 고객 합산"에 합산 또는 개별로 보여요.', 'Timely AI 금액이 10억 원 이상이면 별도 협의 대상이에요.']],
+          ['check', { q: '진행 증빙이 있을 때 딜 보호 기간은 최대 며칠인가요?', o: ['90일', '120일', '180일', '365일'], a: 2, why: '기본 90일에 90일을 한 번 연장할 수 있어요.' }]] },
+        { id: 'l3', title: '고객사 진행: PoC에서 정산까지', minutes: 8, blocks: [
+          ['p', '"고객사 진행" 탭은 고객사마다 8단계를 한 줄로 보여 줘요. 파트너가 기록하는 단계와 본사가 기록하는 단계가 나뉘어 있고, 지금 누가 처리할 차례인지 배지로 알려 줘요.'],
+          ['table', ['구분', '단계', '기록하는 쪽'], [
+            ['PoC', '① 고객사 협의', '파트너'], ['PoC', '② PoC 스페이스 요청', '파트너'], ['PoC', '③ PoC 스페이스 전달', '본사'],
+            ['계약·지급', '④ 계약 이관 요청', '파트너'], ['계약·지급', '⑤ 타임리–고객 계약', '본사'], ['계약·지급', '⑥ 스페이스·크레딧 지급', '본사'],
+            ['정산', '⑦ 고객 대금 수금', '본사'], ['정산', '⑧ 수수료 지급', '본사']]],
+          ['h', '파트너가 알아 둘 점'],
+          ['ul', ['PoC 없이 ④ 계약 이관 요청부터 시작할 수 있어요.', '계약 이관을 요청한 뒤에는 PoC 단계 버튼이 나오지 않아요.', '스페이스 주소는 timelyai.io/ 뒤 경로만 넣어요. 영문자 2~30자이고 소문자로 저장돼요.', '⑧ 수수료 지급은 ⑦ 고객 대금 수금이 기록된 뒤에 진행돼요.']],
+          ['tip', '배지를 보면 다음 할 일이 보여요', '"본사 처리 대기"는 타임리가 처리할 차례라는 뜻이에요. 파트너가 할 일이 있으면 카드에 해당 단계 버튼이 나와요.']] },
+        { id: 'l4', title: '견적서 기초', minutes: 6, blocks: [
+          ['p', '"견적서" 탭에서 고객에게 줄 견적서를 만들어요. 기본 정보, 추가 옵션, 견적 확인의 3단계로 쓰고, 오른쪽 미리보기가 입력할 때마다 바뀌어요.'],
+          ['table', ['유형', '언제 쓰나요'], [
+            ['일반 라우터', 'Timely Router의 예상 이용금액으로 견적을 낼 때. 실제 이용량에 따라 정산해요.'],
+            ['후불 라우터', '매월 실제 이용한 만큼 청구하는 계약일 때. 청구 조건과 청구할인율을 적어요.'],
+            ['선불 PoC', '고객이 이용예산을 미리 내고 PoC를 할 때'],
+            ['Timely AI', 'Timely AI를 항목별로 구성해 견적을 낼 때']]],
+          ['h', '발행과 보관'],
+          ['ul', ['작성 중인 견적은 초안으로 저장돼요.', '발행하면 새 견적번호로 발행 당시 내용을 그대로 보관하고, 발행본은 고칠 수 없어요.', '내용을 바꾸려면 "복사하여 새 견적"으로 새 초안을 만들어요.', '"견적서 파일 저장"으로 받은 파일을 브라우저에서 열어 인쇄하면 PDF로 만들 수 있어요.']],
+          ['tip', '보내기 전에 확인해요', '고객 계약과 가격은 타임리가 정해요. 견적서를 고객에게 주기 전에 파트너팀과 조건을 확인해 주세요.']] },
+        { id: 'l5', title: '공공기관·공기업 영업', minutes: 4, blocks: [
+          ['p', '공공기관과 공기업도 같은 프로그램과 같은 기준으로 영업해요. 공공 전용 트랙은 따로 없어요.'],
+          ['ul', ['딜을 등록할 때 고객 유형에서 공공기관 또는 공기업의 세부 유형을 골라요.', '기본 구조는 일반기업과 같아요. 타임리가 고객과 계약하고 파트너는 영업 이관 수수료를 받아요.', '공공 조달처럼 파트너가 계약 주체여야만 하는 사업은 본사 사전 승인을 받아 재판매 방식으로 진행해요.']],
+          ['tip', '조달 방식은 미리 알려 주세요', '계약 주체가 달라지면 견적과 정산 방식도 달라져요. 조달 방식이 정해지기 전에 파트너팀에 먼저 알려 주세요.']] }],
+      quiz: [
+        { q: '승인된 딜의 기본 보호 기간은 며칠인가요?', o: ['30일', '60일', '90일', '180일'], a: 2, why: '승인일부터 90일이에요.' },
+        { q: '딜 보호 연장에 대한 설명으로 맞는 것은 무엇인가요?', o: ['요청하면 횟수 제한 없이 연장돼요.', '진행 증빙이 있으면 한 번 연장해 최대 180일까지 보호돼요.', '연장할 수 없어요.', '계약금액이 1억 원 이상일 때만 연장돼요.'], a: 1, why: '제안서 제출이나 PoC 같은 진행 증빙이 있으면 90일을 한 번 연장해요.' },
+        { q: 'Timely AI 수수료 구간은 무엇을 기준으로 판단하나요?', o: ['파트너 등급', '딜의 Timely AI 계약금액', '딜의 Timely Router 계약금액', '파트너의 연 매출'], a: 1, why: '구간은 Timely AI 금액으로 판단해요. 수수료율은 등급과 따로 정해져요.' },
+        { q: '같은 고객의 딜을 합산해 수수료 구간을 정할지는 누가 판단하나요?', o: ['파트너', '고객', '본사', '자동으로 항상 합산돼요'], a: 2, why: '본사가 딜마다 판단하고, 결과는 딜 목록의 "동일 고객 합산"에 보여요.' },
+        { q: '③ PoC 스페이스 전달은 누가 기록하나요?', o: ['파트너', '본사', '고객', '누구나'], a: 1, why: '①②④는 파트너가, ③⑤⑥⑦⑧은 본사가 기록해요.' },
+        { q: 'PoC 없이 바로 계약을 진행하려면 어느 단계부터 시작하나요?', o: ['① 고객사 협의', '② PoC 스페이스 요청', '④ 계약 이관 요청', '⑦ 고객 대금 수금'], a: 2, why: '④ 계약 이관 요청은 앞 단계 없이 시작할 수 있어요.' },
+        { q: '⑧ 수수료 지급 앞에 반드시 기록되어야 하는 단계는 무엇인가요?', o: ['② PoC 스페이스 요청', '③ PoC 스페이스 전달', '⑥ 스페이스·크레딧 지급', '⑦ 고객 대금 수금'], a: 3, why: '수수료는 타임리가 고객 대금을 수금한 뒤에 지급해요.' },
+        { q: '매월 실제 이용한 만큼 청구하는 Router 계약에는 어떤 견적 유형을 쓰나요?', o: ['일반 라우터', '후불 라우터', '선불 PoC', 'Timely AI'], a: 1, why: '후불 라우터는 청구 주기, 청구 환율 기준, 청구할인율 같은 청구 조건을 적는 유형이에요.' },
+        { q: '이미 발행한 견적서의 내용을 바꾸려면 어떻게 하나요?', o: ['발행본을 열어 바로 고쳐요.', '"복사하여 새 견적"으로 새 초안을 만들어요.', '본사에 수정을 요청해요.', '발행본을 지우고 다시 만들어요.'], a: 1, why: '발행본은 발행 당시 내용 그대로 보관하고 고칠 수 없어요.' },
+        { q: '공공 조달처럼 파트너가 계약 주체여야만 하는 사업은 어떻게 진행하나요?', o: ['파트너가 알아서 계약해요.', '진행할 수 없어요.', '본사 사전 승인을 받아 재판매 방식으로 진행해요.', '고객이 타임리와 따로 계약해요.'], a: 2, why: '기본은 타임리 총계약이고, 이런 사업만 본사 사전 승인을 받아 예외로 진행해요.' }] },
+
+    { id: 'quote', track: 'practice', title: '견적서 실무',
+      summary: '견적 유형을 고르고, 후불 라우터 견적을 계산하고, 발행본을 관리하는 방법을 예시로 익혀요.',
+      goals: ['고객의 과금 방식에 맞는 견적 유형을 고를 수 있어요.', '후불 라우터 견적의 예상 금액을 직접 계산할 수 있어요.', '발행, 복사, 파일 저장을 할 수 있어요.'],
+      lessons: [
+        { id: 'l1', title: '유형 고르기', minutes: 5, blocks: [
+          ['p', '견적 유형에 따라 입력 항목과 계산 방식이 달라져요. 고객이 비용을 내는 방식부터 확인하세요.'],
+          ['table', ['유형', '과금 방식', '견적서에 나오는 금액'], [
+            ['일반 라우터', '예상 이용금액으로 견적하고 실제 이용량에 따라 정산', '예상 이용금액과 별도 서비스비의 공급가액, 부가세, 합계'],
+            ['후불 라우터', '매월 실제 이용한 만큼 청구', '청구 조건. 월 예상 이용금액을 넣으면 추산 금액도 나와요.'],
+            ['선불 PoC', '이용예산을 미리 납부', '선납 이용예산과 별도 서비스비'],
+            ['Timely AI', '항목별 구성', '항목 금액의 합계, 할인, 부가세']]],
+          ['h', '어디서 시작하나요'],
+          ['ul', ['"견적서" 탭의 "새 견적"으로 시작해요.', '"고객사 진행" 카드의 "견적서 작성"으로 시작하면 고객명이 채워져요. 계약 전이면 선불 PoC, 계약 뒤면 Timely AI 유형이 기본으로 잡혀요.']]] },
+        { id: 'l2', title: '후불 라우터 견적 계산하기', minutes: 8, blocks: [
+          ['p', '후불 라우터는 이용금액을 달러(USD)로 집계하고, 청구할 때 청구 환율과 청구할인율을 적용해 원화로 청구하는 계약에 써요.'],
+          ['tip', '청구액 공식', '청구액 = 실제 이용금액(USD) × 청구 환율 × (100% − 청구할인율), 부가세 별도'],
+          ['h', '꼭 넣는 값'],
+          ['ul', ['예상 이용 개월 수, 청구 주기, 청구 환율 기준', '청구할인율: 빈칸으로 시작하고, 넣지 않으면 다음 단계로 갈 수 없어요. 할인이 없으면 0을 넣어요.']],
+          ['h', '월 예상 이용금액은 선택이에요'],
+          ['ul', ['비우면 금액 없이 청구 조건만 적은 견적서가 돼요. 단가와 금액 칸에는 "실사용", "실사용 청구"로 나와요.', '넣으면 추산 환율이 필수가 되고, 원화로 추산한 금액이 견적서에 나와요. 추산 환율의 기준일과 출처도 함께 적어요.']],
+          ['h', '계산 예시'],
+          ['p', '월 예상 이용금액 1,000달러, 추산 환율 1,400원, 청구할인율 5%, 12개월인 경우예요. 환율은 계산을 보여 주려고 정한 숫자예요.'],
+          ['ol', ['월 예상 이용금액(원) = 1,000 × 1,400 = 1,400,000원', '월 청구할인 = 1,400,000 × 5% = 70,000원', '예상 공급가액 = (1,400,000 − 70,000) × 12 = 15,960,000원', '부가세 = 15,960,000 × 10% = 1,596,000원', '합계 = 17,556,000원']],
+          ['p', '플랫폼 이용료, 지원 서비스, 개발 비용 같은 별도 서비스비는 원화로 넣어요. 청구할인을 적용하지 않고 한 번 청구하는 금액으로 공급가액에 더해요.'],
+          ['check', { q: '고객과 할인 없이 계약하기로 했어요. 청구할인율 칸은 어떻게 하나요?', o: ['비워 둬요.', '0을 넣어요.', '100을 넣어요.'], a: 1, why: '비워 두면 다음 단계로 갈 수 없어요. 할인이 없다는 것을 0으로 분명히 적어요.' }]] },
+        { id: 'l3', title: '발행, 보관, 설정', minutes: 5, blocks: [
+          ['h', '견적번호와 상태'],
+          ['ul', ['견적번호는 TPN-날짜-무작위 8자리 형식으로 자동으로 만들어지고, 직접 고칠 수 있어요.', '상태는 "작성 중"과 "발행본 저장" 두 가지예요.', '발행본은 발행할 때마다 새 견적번호로 쌓이고, 견적 내역에서 다시 열어 볼 수 있어요.']],
+          ['h', '견적서 설정'],
+          ['ul', ['공급자 정보는 파트너 정보의 회사명, 사업자등록번호, 주소, 전화와 로그인 계정의 이름, 이메일이 기본값이에요. 견적마다 바꿀 수 있어요.', '로고는 없음, 공식 파트너 배지, 타임리 AI 로고, Timely Router 로고, 직접 올리기 중에 골라요.', '"기본 로고로 저장"을 누르면 새 견적부터 그 로고가 기본으로 들어가요.']],
+          ['h', '파일로 저장하기'],
+          ['p', '"견적서 파일 저장"을 누르면 인쇄용 파일을 내려받아요. 브라우저로 열어 인쇄에서 "PDF로 저장"을 고르면 PDF가 돼요. 파일을 저장했다고 고객에게 발송되는 것은 아니에요.']] }],
+      quiz: [
+        { q: '후불 라우터 견적에서 월 예상 이용금액(USD)을 비우면 어떻게 되나요?', o: ['발행할 수 없어요.', '금액 없이 청구 조건만 적은 견적서가 돼요.', '0원 견적서가 돼요.', '일반 라우터 유형으로 바뀌어요.'], a: 1, why: '금액 칸에는 "실사용 청구"로 나오고, 별도 서비스비가 있으면 그 금액만 합산해요.' },
+        { q: '청구할인이 없는 후불 계약이에요. 청구할인율 칸에는 무엇을 넣나요?', o: ['비워 둬요.', '0', '100', '별도 협의'], a: 1, why: '청구할인율은 반드시 넣어야 하고, 할인이 없으면 0을 넣어요.' },
+        { q: '월 예상 이용금액 2,000달러, 추산 환율 1,300원, 청구할인율 10%, 1개월이에요. 예상 공급가액은 얼마인가요?', o: ['2,600,000원', '2,340,000원', '2,574,000원', '2,860,000원'], a: 1, why: '2,000 × 1,300 = 2,600,000원에서 10%(260,000원)를 빼면 2,340,000원이에요. 부가세는 따로 더해요.' },
+        { q: '후불 라우터 견적에서 플랫폼 이용료 같은 별도 서비스비는 어떻게 계산하나요?', o: ['달러로 넣고 청구할인을 적용해요.', '원화로 넣고, 할인 없이 한 번 청구하는 금액으로 더해요.', '매월 반복해서 더해요.', '넣을 수 없어요.'], a: 1, why: '청구할인은 실제 이용금액에만 적용해요.' },
+        { q: '견적서를 PDF로 만들려면 어떻게 하나요?', o: ['발행하면 PDF가 자동으로 메일로 가요.', '"견적서 파일 저장"으로 받은 파일을 브라우저에서 열어 인쇄에서 PDF로 저장해요.', '본사에 요청해요.', '만들 수 없어요.'], a: 1, why: '이 화면에서는 인쇄용 파일을 내려받는 방식이에요.' }] },
+
+    { id: 'tech-ai', track: 'tech', cert: 'tech', soon: true, title: 'Timely AI 도입·구축',
+      summary: '고객 환경 구성, 사용자 관리, 운영을 다루는 기술 인증 과정이에요.', lessons: [], quiz: [] },
+    { id: 'tech-router', track: 'tech', cert: 'tech', soon: true, title: 'Timely Router 연동',
+      summary: 'API 연동, 모델 라우팅, 비용 관리를 다루는 기술 인증 과정이에요.', lessons: [], quiz: [] }
+  ];
+  var COURSE_BY_ID = {}; COURSES.forEach(function (c) { COURSE_BY_ID[c.id] = c; });
+
+  function lmsKey(learnerId, courseId) { return learnerId + '__' + courseId; }
+  function lmsOpenCourses() { return COURSES.filter(function (c) { return !c.soon; }); }
+  function lmsMinutes(course) { return course.lessons.reduce(function (a, l) { return a + l.minutes; }, 0); }
+  function lmsMeta(course) { return course.lessons.length + '차시 · 약 ' + lmsMinutes(course) + '분 · 평가 ' + course.quiz.length + '문항'; }
+  // 과정 한 개의 진행 상태. 차시를 모두 마치고 평가에 합격하면 수료다.
+  function lmsStat(course, rec) {
+    var done = (rec && rec.done) || {}, n = course.lessons.filter(function (l) { return done[l.id]; }).length;
+    var passed = !!(rec && rec.quiz && rec.quiz.passed), all = course.lessons.length > 0 && n === course.lessons.length;
+    var completed = all && passed;
+    return { lessons: n, all: all, passed: passed, completed: completed, started: !!rec, pct: course.lessons.length ? Math.round((n + (passed ? 1 : 0)) / (course.lessons.length + 1) * 100) : 0,
+      completedAt: completed ? rec.completedAt : null, minutes: course.lessons.reduce(function (a, l) { return a + (done[l.id] ? l.minutes : 0); }, 0) };
+  }
+  // 수강생: 담당자(파트너 정보의 이름·교육용 이메일)가 기본 수강생이고, 추가한 수강생이 뒤에 붙는다.
+  function lmsLearners(app, extra) {
+    var a = app || {};
+    return [{ id: 'main', name: a.name || '담당자', email: a.trainingEmail || a.email || '', main: true, active: true }].concat(
+      (extra || []).slice().sort(function (x, y) { return String(x.createdAt).localeCompare(String(y.createdAt)); })
+        .map(function (x) { return { id: x.id, name: x.name, email: x.email, active: x.active !== false }; }));
+  }
+  function lmsRecMap(records) { var by = {}; (records || []).forEach(function (r) { by[r.id] = r; }); return by; }
+  // 인증 인력: 활동 중인 수강생 가운데 인증 과정을 수료한 사람 수
+  function lmsCerts(learners, records) {
+    var by = lmsRecMap(records), out = { sales: 0, tech: 0, people: 0 };
+    learners.filter(function (l) { return l.active; }).forEach(function (l) {
+      var has = {};
+      COURSES.forEach(function (c) { if (c.cert && lmsStat(c, by[lmsKey(l.id, c.id)]).completed) has[c.cert] = true; });
+      if (has.sales) out.sales++;
+      if (has.tech) out.tech++;
+      if (has.sales || has.tech) out.people++;
+    });
+    return out;
+  }
+  function lmsCertNo() { return 'TPN-EDU-' + today().replace(/-/g, '') + '-' + Math.random().toString(16).slice(2, 8).toUpperCase(); }
+  function lmsStatusBadge(course, st) {
+    if (course.soon) return h(T.Badge, { theme: 'gray' }, '준비 중');
+    if (st.completed) return h(T.Badge, { theme: 'green' }, '수료');
+    if (st.started) return h(T.Badge, { theme: 'yellow' }, '학습 중');
+    return h(T.Badge, { theme: 'gray' }, '수강 전');
+  }
+  function LmsProgress(props) {
+    return h('div', { className: 'progress', role: 'progressbar', 'aria-label': props.label || '진도', 'aria-valuenow': props.pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: { width: props.pct + '%' } }));
+  }
+
+  /* 차시 본문 */
+  function LmsOption(props) {
+    return h('button', { type: 'button', id: props.id, role: 'radio', 'aria-checked': props.checked ? 'true' : 'false', disabled: props.disabled, className: 'lms-opt ' + (props.mark || ''), onClick: props.onClick },
+      h('span', { className: 'lms-opt-no', 'aria-hidden': 'true' }, props.mark === 'right' ? '○' : props.mark === 'wrong' ? '✕' : props.no), h('span', null, props.text));
+  }
+  // 차시 안의 확인 문제. 기록하지 않고 바로 정답과 해설을 보여 준다.
+  function LmsCheck(props) {
+    var it = props.item, s = useState(null), pick = s[0], setPick = s[1];
+    return h('div', { className: 'lms-q' },
+      P('body-sm-bold primary-text', '확인 문제'), P('body-lg-medium', it.q),
+      h('div', { className: 'lms-opts', role: 'radiogroup', 'aria-label': it.q }, it.o.map(function (o, j) {
+        return h(LmsOption, { key: j, no: j + 1, text: o, checked: pick === j, mark: pick == null ? '' : j === it.a ? 'right' : pick === j ? 'wrong' : '', onClick: function () { setPick(j); } });
+      })),
+      pick == null ? null : h(Notice, { kind: pick === it.a ? 'ok' : 'warn', title: pick === it.a ? '맞았어요' : '다시 생각해 보세요' }, it.why));
+  }
+  function LmsBlocks(props) {
+    return h('div', { className: 'lms-body' }, props.blocks.map(function (b, i) {
+      var t = b[0];
+      if (t === 'h') return h('h3', { key: i, className: 'head-sm-bold' }, b[1]);
+      if (t === 'p') return h('p', { key: i, className: 'body-lg-regular' }, b[1]);
+      if (t === 'ul' || t === 'ol') return h(t, { key: i, className: 'lms-list body-lg-regular' }, b[1].map(function (x, j) { return h('li', { key: j }, x); }));
+      if (t === 'tip') return h('div', { key: i, className: 'lms-tip' }, P('body-md-bold primary-text', b[1]), P('body-lg-regular', b[2]));
+      if (t === 'table') return h('div', { key: i, className: 'table-scroll lms-table' }, h(T.Table, { tableClassName: '!min-w-0' },
+        h('thead', null, h('tr', null, b[1].map(function (c) { return h(T.TH, { key: c }, c); }))),
+        h('tbody', null, b[2].map(function (r, j) { return h('tr', { key: j }, r.map(function (c, k) { return h(T.TD, { key: k }, k === 0 ? h('span', { className: 'body-md-bold' }, c) : c); })); }))));
+      if (t === 'check') return h(LmsCheck, { key: i, item: b[1] });
+      return null;
+    }));
+  }
+
+  /* 수료증 */
+  var CERT_CSS = '.cert{box-sizing:border-box;width:100%;max-width:880px;aspect-ratio:297/210;margin:0 auto;background:#fff;color:#16181a;padding:20px;font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;letter-spacing:-0.3px}' +
+    '.cert *{box-sizing:border-box}.cert-in{height:100%;border:2px solid #5e0aff;outline:1px solid #c9b8ff;outline-offset:-8px;padding:5% 7%;display:flex;flex-direction:column;align-items:center;text-align:center}' +
+    '.cert-logo{height:30px;width:auto;display:block}.cert-kicker{margin:14px 0 0;font-size:12px;letter-spacing:3px;color:#5e0aff;font-weight:600}' +
+    '.cert h2{margin:6px 0 0;font-size:34px;line-height:1.3;font-weight:700;letter-spacing:6px}.cert-name{margin:auto 0 0;font-size:28px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}' +
+    '.cert-co{margin:4px 0 0;font-size:15px;color:#4d5053;overflow-wrap:anywhere}.cert-text{margin:18px 0 0;font-size:14px;line-height:1.7;color:#16181a}' +
+    '.cert-course{margin:10px 0 0;font-size:20px;font-weight:700;color:#5e0aff}.cert-course span{display:inline-block;margin-left:8px;padding:2px 10px;border:1px solid #5e0aff;border-radius:999px;font-size:12px;font-weight:600;vertical-align:middle;letter-spacing:0}' +
+    '.cert-meta{margin:auto 0 0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 28px;font-size:12px;color:#4d5053;font-variant-numeric:tabular-nums}.cert-meta b{color:#16181a;font-weight:600;margin-left:6px}' +
+    '.cert-foot{margin:14px 0 0;font-size:13px;font-weight:600}';
+  (function () { var st = document.createElement('style'); st.textContent = CERT_CSS; document.head.appendChild(st); })();
+  function certHtml(d) {
+    return '<div class="cert"><div class="cert-in">' +
+      '<img class="cert-logo" alt="Timely" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(TIMELY_LOGO_SVG) + '">' +
+      '<p class="cert-kicker">TIMELY PARTNER NETWORK</p><h2>' + (d.cert ? '인증서' : '수료증') + '</h2>' +
+      '<p class="cert-name">' + hx(d.name) + '</p><p class="cert-co">' + hx(d.company) + '</p>' +
+      '<p class="cert-text">위 사람은 Timely Partner Network의 아래 과정을 마치고 평가에 합격하였음을 확인합니다.</p>' +
+      '<p class="cert-course">' + hx(d.course) + (d.cert ? '<span>' + hx(d.cert) + '</span>' : '') + '</p>' +
+      '<div class="cert-meta"><span>수료일<b>' + hx(d.date) + '</b></span><span>평가 점수<b>' + hx(d.score) + '점</b></span><span>수료 번호<b>' + hx(d.no) + '</b></span></div>' +
+      '<p class="cert-foot">Timely Partner Network</p></div></div>';
+  }
+  function certFileHtml(d) {
+    return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (d.cert ? '인증서 ' : '수료증 ') + hx(d.no) + '</title><style>' +
+      '@page{size:A4 landscape;margin:8mm}body{margin:0;background:#e9ebee}.sheet{max-width:880px;margin:24px auto;box-shadow:0 1px 6px rgba(0,0,0,.15)}.hint{max-width:880px;margin:16px auto 0;font:13px sans-serif;color:#4d5053}' +
+      '@media print{body{background:#fff}.sheet{margin:0;max-width:none;box-shadow:none}.cert{max-width:none;aspect-ratio:auto;height:192mm}.hint{display:none}}' + CERT_CSS +
+      '</style></head><body><p class="hint">인쇄(Ctrl/Cmd + P)에서 용지 방향을 가로로, 대상을 "PDF로 저장"으로 고르면 PDF 파일로 만들 수 있어요.</p><div class="sheet">' + certHtml(d) + '</div></body></html>';
+  }
+  function certData(course, learner, company, rec) {
+    return { name: learner.name, company: company || '', course: course.title, cert: course.cert ? LMS_TRACK[course.track][0] : '', date: shortDate(rec.completedAt), score: rec.quiz.best != null ? rec.quiz.best : rec.quiz.score, no: rec.certNo || '-' };
+  }
+  // 학습 노트: 과정의 차시 내용을 인쇄용 파일로 내려받는다.
+  function courseNotesHtml(course) {
+    function block(b) {
+      var t = b[0];
+      if (t === 'h') return '<h3>' + hx(b[1]) + '</h3>';
+      if (t === 'p') return '<p>' + hx(b[1]) + '</p>';
+      if (t === 'ul' || t === 'ol') return '<' + t + '>' + b[1].map(function (x) { return '<li>' + hx(x) + '</li>'; }).join('') + '</' + t + '>';
+      if (t === 'tip') return '<div class="tip"><b>' + hx(b[1]) + '</b><br>' + hx(b[2]) + '</div>';
+      if (t === 'table') return '<table><thead><tr>' + b[1].map(function (c) { return '<th>' + hx(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        b[2].map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + hx(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+      return '';
+    }
+    return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>학습 노트 · ' + hx(course.title) + '</title><style>' +
+      '@page{size:A4;margin:16mm}body{margin:0 auto;max-width:760px;padding:24px 16px;font-family:Pretendard,-apple-system,"Malgun Gothic",sans-serif;font-size:14px;line-height:1.7;color:#16181a;word-break:keep-all}' +
+      'h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 8px;padding-top:16px;border-top:1px solid #c9cdd2}h3{font-size:15px;margin:18px 0 6px}p{margin:8px 0}ul,ol{margin:8px 0;padding-left:22px}' +
+      'table{width:100%;border-collapse:collapse;margin:10px 0}th,td{border:1px solid #9aa0a6;padding:6px 8px;text-align:left;vertical-align:top;font-size:13px}th{background:#f1f3f5}' +
+      '.tip{border-left:4px solid #5e0aff;background:#f8f5ff;padding:10px 14px;margin:12px 0}.muted{color:#4d5053}@media print{body{padding:0}}' +
+      '</style></head><body><h1>' + hx(course.title) + '</h1><p class="muted">Timely Partner Network 학습 노트 · ' + hx(lmsMeta(course)) + '</p><p>' + hx(course.summary) + '</p>' +
+      course.lessons.map(function (l, i) { return '<h2>' + (i + 1) + '차시 · ' + hx(l.title) + '</h2>' + l.blocks.map(block).join(''); }).join('') +
+      '<p class="muted" style="margin-top:32px">등급·수수료·보호 기준은 검토 중인 정책안이에요.</p></body></html>';
+  }
+  async function saveHtmlFile(filename, html, okText) {
+    var dl = null;
+    try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) {}
+    if (!dl) return { kind: 'danger', text: '이 화면에서는 파일을 저장할 수 없어요.' };
+    try { await dl.save({ filename: filename, data: html }); return { kind: 'ok', text: okText }; }
+    catch (e) { return e && e.code === 'declined' ? null : { kind: 'danger', text: '파일을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' }; }
+  }
+
+  /* 평가 */
+  function LmsQuiz(props) {
+    var course = props.course, items = course.quiz, prev = (props.rec && props.rec.quiz) || null;
+    var a = useState({}), ans = a[0], setAns = a[1];
+    var r = useState(null), res = r[0], setRes = r[1];
+    var m = useState(null), msg = m[0], setMsg = m[1];
+    var b = useState(false), busy = b[0], setBusy = b[1];
+    var review = !!res || !!(prev && prev.passed);             // 채점 뒤, 또는 이미 합격한 뒤에는 답을 고칠 수 없다
+    var reveal = res ? res.passed : !!(prev && prev.passed);   // 정답과 해설은 합격한 뒤에만 보여 준다. 불합격이면 맞고 틀린 것만 알려 준다.
+    async function submit() {
+      var left = items.filter(function (it, i) { return ans[i] == null; }).length;
+      if (left) { setMsg('아직 답하지 않은 문항이 ' + left + '개 있어요.'); return; }
+      var correct = items.filter(function (it, i) { return ans[i] === it.a; }).length, score = Math.round(correct / items.length * 100);
+      var result = { score: score, correct: correct, total: items.length, passed: score >= LMS_PASS };
+      setMsg(null); setBusy(true);
+      var ok = await props.onSubmit(result);
+      setBusy(false);
+      if (ok) { setRes(result); window.scrollTo(0, 0); }
+    }
+    function retry() { setAns({}); setRes(null); setMsg(null); window.scrollTo(0, 0); }
+    var head;
+    if (res) head = h(Notice, { kind: res.passed ? 'ok' : 'danger', title: res.passed ? '합격이에요 · ' + res.score + '점' : '합격 기준에 못 미쳤어요 · ' + res.score + '점' },
+      res.total + '문항 중 ' + res.correct + '문항을 맞혔어요. 합격 기준은 ' + LMS_PASS + '점이에요.' + (res.passed ? '' : ' 틀린 문항을 확인하고 다시 풀어 보세요. 정답과 해설은 합격한 뒤에 볼 수 있어요.'));
+    else if (prev && prev.passed) head = h(Notice, { kind: 'ok', title: '이미 합격한 평가예요 · ' + (prev.best != null ? prev.best : prev.score) + '점' }, '합격일 ' + shortDate(prev.at) + ' · 응시 ' + (prev.attempts || 1) + '회. 아래에서 정답과 해설을 다시 볼 수 있어요.');
+    else head = h(Notice, null, items.length + '문항이고 ' + LMS_PASS + '점 이상이면 합격이에요. 합격할 때까지 다시 볼 수 있어요.' + (prev ? ' 지난 응시 ' + prev.score + '점 (' + (prev.attempts || 1) + '회 응시)' : ''));
+    return h(F, null,
+      P('body-sm-medium primary-text', '평가'), h('h2', { className: 'head-md-bold title', style: { margin: 0 } }, course.title + ' 평가'),
+      head,
+      h('div', { className: 'stack' }, items.map(function (it, i) {
+        var mine = ans[i], showMine = !!res;
+        return h('div', { key: i, className: 'lms-q', id: 'lq' + i },
+          P('body-lg-medium', (i + 1) + '. ' + it.q),
+          h('div', { className: 'lms-opts', role: 'radiogroup', 'aria-label': (i + 1) + '번 문항' }, it.o.map(function (o, j) {
+            var mark = !review ? '' : reveal ? (j === it.a ? 'right' : (showMine && mine === j) ? 'wrong' : '') : (mine === j ? (j === it.a ? 'right' : 'wrong') : '');
+            return h(LmsOption, { key: j, id: 'lq' + i + '-' + j, no: j + 1, text: o, checked: !review && mine === j, mark: mark, disabled: review,
+              onClick: function () { var n = Object.assign({}, ans); n[i] = j; setAns(n); } });
+          })),
+          review ? h('p', { className: 'body-md-regular muted' }, reveal ? (showMine ? (mine === it.a ? '정답 · ' : '오답 · ') : '') + it.why
+            : mine === it.a ? '정답이에요.' : '오답이에요. 차시 내용을 다시 확인해 보세요.') : null);
+      })),
+      msg ? h(Notice, { kind: 'danger' }, msg) : null,
+      props.error ? h(Notice, { kind: 'danger' }, props.error) : null,
+      h('div', { className: 'row' },
+        !review ? h(T.Button, { variant: 'primaryFilled', pending: busy, disabled: busy, onClick: submit }, '제출하고 채점하기') : null,
+        res && !res.passed ? h(T.Button, { variant: 'primaryFilled', onClick: retry }, '다시 풀기') : null,
+        (res && res.passed) || (!res && prev && prev.passed) ? h(T.Button, { variant: 'primaryFilled', onClick: props.onDone }, props.preview ? '마지막 화면 보기' : '수료증 보기') : null));
+  }
+
+  /* 과정 학습 화면: 왼쪽 차시 목록, 오른쪽 본문. preview 면 기록하지 않는다(관리자 미리보기). */
+  function CoursePlayer(props) {
+    var course = props.course, learner = props.learner, preview = !!props.preview;
+    var lr = useState(props.rec || null), rec = lr[0], setRec = lr[1];   // 이 화면이 쓰는 기록. 쓰는 사람이 하나라 화면의 값을 기준으로 삼는다.
+    var st = lmsStat(course, rec);
+    var a = useState(function () {
+      if (st.completed) return 'done';
+      var last = rec && rec.last;
+      if (last === 'quiz' && st.all) return 'quiz';
+      if (course.lessons.some(function (l) { return l.id === last; })) return last;
+      return course.lessons[0].id;
+    }), at = a[0], setAt = a[1];
+    var e = useState(null), err = e[0], setErr = e[1];
+    var b = useState(false), busy = b[0], setBusy = b[1];
+    var m = useState(null), fileMsg = m[0], setFileMsg = m[1];
+    async function write(patch) {
+      var now = new Date().toISOString();
+      var next = Object.assign({ learnerId: learner.id, courseId: course.id, startedAt: now, done: {} }, rec || {}, patch, { updatedAt: now });
+      if (!preview) {
+        try { await platform.db.doc('deals/' + props.uid + '/learning/' + lmsKey(learner.id, course.id)).set(next); }
+        catch (x) { setErr(errText(x)); return false; }
+      }
+      setErr(null); setRec(next); return true;
+    }
+    function go(to) { setAt(to); setErr(null); setFileMsg(null); window.scrollTo(0, 0); }
+    async function complete(lesson, idx) {
+      var nextAt = idx + 1 < course.lessons.length ? course.lessons[idx + 1].id : 'quiz';
+      if (!(rec && rec.done && rec.done[lesson.id])) {
+        var done = Object.assign({}, (rec && rec.done) || {}); done[lesson.id] = new Date().toISOString();
+        setBusy(true);
+        var ok = await write({ done: done, last: nextAt });
+        setBusy(false);
+        if (!ok) return;
+      }
+      go(nextAt);
+    }
+    function submitQuiz(result) {
+      var prev = (rec && rec.quiz) || {}, now = new Date().toISOString();
+      var patch = { quiz: { score: result.score, correct: result.correct, total: result.total, passed: result.passed, at: now, attempts: (prev.attempts || 0) + 1, best: Math.max(prev.best || 0, result.score) }, last: 'quiz' };
+      if (result.passed) { patch.completedAt = now; patch.certNo = lmsCertNo(); patch.last = 'done'; }
+      return write(patch);
+    }
+    var idx = course.lessons.findIndex(function (l) { return l.id === at; }), lesson = course.lessons[idx];
+    var main;
+    if (lesson) {
+      var isDone = !!(rec && rec.done && rec.done[lesson.id]), lastOne = idx === course.lessons.length - 1;
+      main = h(F, null,
+        h('div', { className: 'between' }, P('body-sm-medium primary-text', (idx + 1) + '차시 · 약 ' + lesson.minutes + '분'), isDone ? h(T.Badge, { theme: 'green' }, '학습 완료') : null),
+        h('h2', { className: 'head-md-bold title', style: { margin: 0 } }, lesson.title),
+        h(LmsBlocks, { key: lesson.id, blocks: lesson.blocks }),
+        err ? h(Notice, { kind: 'danger' }, err) : null,
+        h('div', { className: 'between lms-nav' },
+          idx > 0 ? h(T.Button, { variant: 'grayScaleOutline', onClick: function () { go(course.lessons[idx - 1].id); } }, '이전 차시') : h('span'),
+          h(T.Button, { id: 'lms-next', variant: 'primaryFilled', pending: busy, disabled: busy, onClick: function () { complete(lesson, idx); } },
+            isDone ? (lastOne ? '평가로 이동' : '다음 차시') : (lastOne ? '학습 완료하고 평가 보기' : '학습 완료하고 다음 차시'))));
+    } else if (at === 'quiz') {
+      main = st.all ? h(LmsQuiz, { course: course, rec: rec, preview: preview, error: err, onSubmit: submitQuiz, onDone: function () { go('done'); } })
+        : h(F, null, h('h2', { className: 'head-md-bold title', style: { margin: 0 } }, course.title + ' 평가'),
+            h(Notice, { kind: 'warn', title: '차시를 모두 마치면 평가를 볼 수 있어요' }, '남은 차시: ' + course.lessons.filter(function (l) { return !(rec && rec.done && rec.done[l.id]); }).map(function (l) { return l.title; }).join(', ')));
+    } else {
+      var d = st.completed && !preview ? certData(course, learner, props.company, rec) : null;
+      main = !st.completed ? h(Notice, { kind: 'warn', title: '아직 수료하지 않았어요' }, '차시를 모두 마치고 평가에 합격하면 수료증이 나와요.')
+        : h(F, null,
+          P('body-sm-medium primary-text', '수료'), h('h2', { className: 'head-md-bold title', style: { margin: 0 } }, '과정을 수료했어요'),
+          h(Notice, { kind: 'ok', title: course.title }, course.cert ? LMS_TRACK[course.track][0] + '이 등록됐어요. 우리 회사 인증 인력에 반영돼요.' : '수료 기록이 저장됐어요.'),
+          d ? h('div', { className: 'cert-scroll' }, h('div', { id: 'lms-cert', dangerouslySetInnerHTML: { __html: certHtml(d) } })) : h(Notice, null, '미리보기에서는 기록을 남기지 않아 수료증을 만들지 않아요.'),
+          fileMsg ? h(Notice, { kind: fileMsg.kind }, fileMsg.text) : null,
+          h('div', { className: 'row' },
+            d ? h(T.Button, { variant: 'primaryFilled', prefixIcon: 'Icon16pxIcDownload', onClick: async function () { var r2 = await saveHtmlFile((course.cert ? '인증서-' : '수료증-') + d.no + '.html', certFileHtml(d), '파일을 저장했어요. 브라우저로 열어 인쇄하면 PDF로 만들 수 있어요.'); if (r2) setFileMsg(r2); } }, (course.cert ? '인증서' : '수료증') + ' 파일 저장') : null,
+            h(T.Button, { variant: 'grayScaleOutline', onClick: props.onExit }, '과정 목록으로')));
+    }
+    var toc = h('nav', { className: 'lms-toc', 'aria-label': '차시 목록' },
+      course.lessons.map(function (l, i) {
+        var dn = !!(rec && rec.done && rec.done[l.id]);
+        return h('button', { key: l.id, type: 'button', className: 'lms-toc-item', 'aria-current': at === l.id ? 'true' : null, onClick: function () { go(l.id); } },
+          h('span', { className: 'lms-mark' + (dn ? ' done' : ''), 'aria-hidden': 'true' }, dn ? '✓' : i + 1),
+          h('span', { className: 'stack-s', style: { gap: 2 } }, h('span', { className: 'body-md-medium' }, l.title), h('span', { className: 'body-sm-regular muted' }, '약 ' + l.minutes + '분' + (dn ? ' · 완료' : ''))));
+      }),
+      h('button', { type: 'button', id: 'lms-toc-quiz', className: 'lms-toc-item', 'aria-current': at === 'quiz' ? 'true' : null, disabled: !st.all, onClick: function () { go('quiz'); } },
+        h('span', { className: 'lms-mark' + (st.passed ? ' done' : ''), 'aria-hidden': 'true' }, st.passed ? '✓' : 'Q'),
+        h('span', { className: 'stack-s', style: { gap: 2 } }, h('span', { className: 'body-md-medium' }, '평가'), h('span', { className: 'body-sm-regular muted' }, st.passed ? '합격' : st.all ? course.quiz.length + '문항 · ' + LMS_PASS + '점 이상 합격' : '차시를 모두 마치면 열려요'))),
+      h('button', { type: 'button', id: 'lms-toc-done', className: 'lms-toc-item', 'aria-current': at === 'done' ? 'true' : null, disabled: !st.completed, onClick: function () { go('done'); } },
+        h('span', { className: 'lms-mark' + (st.completed ? ' done' : ''), 'aria-hidden': 'true' }, st.completed ? '✓' : '★'),
+        h('span', { className: 'stack-s', style: { gap: 2 } }, h('span', { className: 'body-md-medium' }, course.cert ? '인증서' : '수료증'), h('span', { className: 'body-sm-regular muted' }, st.completed ? shortDate(st.completedAt) + ' 수료' : '평가에 합격하면 나와요'))));
+    var tr = LMS_TRACK[course.track];
+    return h('div', { className: props.bare ? 'stack' : 'wrap section stack', style: { gap: 20, width: '100%' } },
+      h('div', { className: 'between' },
+        h(T.Button, { size: 'small', variant: 'grayScaleOutline', prefixIcon: 'Icon16pxIcChevronLeft', onClick: props.onExit }, '과정 목록'),
+        preview ? h(T.Badge, { theme: 'yellow' }, '미리보기 · 기록되지 않아요') : h('span', { className: 'body-md-regular muted' }, '수강생 ' + learner.name)),
+      h('div', { className: 'stack-s' },
+        h('div', { className: 'row' }, h(T.Badge, { theme: tr[1] }, tr[0]), h('span', { className: 'body-sm-regular muted' }, lmsMeta(course))),
+        h('h1', { className: 'head-lg title', style: { margin: 0 } }, course.title),
+        h('div', { className: 'row', style: { flexWrap: 'nowrap', gap: 12 } }, h('div', { style: { flex: 1, minWidth: 0 } }, h(LmsProgress, { pct: st.pct, label: course.title + ' 진도' })),
+          h('span', { id: 'lms-pct', className: 'body-md-medium num', style: { whiteSpace: 'nowrap' } }, '진도 ' + st.pct + '%'))),
+      h('div', { className: 'lms-player' }, toc, h('article', { className: 'box lms-main' }, main)),
+      P('body-sm-regular muted', '등급·수수료·보호 기준은 검토 중인 정책안이에요.'));
+  }
+
+  /* 수강생 관리 */
+  function LearnerModal(props) {
+    var s = useState({ name: '', email: '' }), f = s[0], setF = s[1];
+    var e = useState({}), errs = e[0], setErrs = e[1];
+    var m = useState(null), msg = m[0], setMsg = m[1];
+    var b = useState(false), busy = b[0], setBusy = b[1];
+    var extra = props.learners.filter(function (l) { return !l.main; });
+    async function add(ev) {
+      ev.preventDefault();
+      var next = {}, email = f.email.trim().toLowerCase();
+      if (!f.name.trim()) next.name = '이름을 입력해 주세요.';
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) next.email = '이메일 형식을 확인해 주세요.';
+      else if (props.learners.some(function (l) { return (l.email || '').toLowerCase() === email; })) next.email = '이미 등록된 이메일이에요.';
+      setErrs(next);
+      if (Object.keys(next).length) return;
+      if (extra.length >= 30) { setMsg({ kind: 'danger', text: '수강생은 30명까지 추가할 수 있어요.' }); return; }
+      setBusy(true);
+      try {
+        await platform.db.doc('deals/' + props.uid + '/learners/' + newId('n')).set({ name: f.name.trim(), email: email, active: true, createdAt: new Date().toISOString() });
+        setF({ name: '', email: '' }); setMsg({ kind: 'ok', text: f.name.trim() + '님을 수강생으로 추가했어요.' });
+      } catch (x) { setMsg({ kind: 'danger', text: errText(x) }); }
+      setBusy(false);
+    }
+    async function toggle(l) {
+      try { await platform.db.doc('deals/' + props.uid + '/learners/' + l.id).update({ active: !l.active, updatedAt: new Date().toISOString() }); setMsg(null); }
+      catch (x) { setMsg({ kind: 'danger', text: errText(x) }); }
+    }
+    return h(T.Modal, { open: true, title: '수강생 관리', subTitle: '우리 회사에서 교육을 받는 사람을 등록해요.', size: 'lg', headerClose: true, onClose: props.onClose },
+      h('div', { className: 'stack', style: { maxHeight: '60vh', overflowY: 'auto', paddingRight: 4 } },
+        P('body-md-regular muted', '인증 과정을 수료한 수강생 수가 등급 요건의 인증 인력으로 집계돼요. 퇴사하거나 담당이 바뀐 사람은 "제외"로 돌리면 인증 인력에서 빠지고 학습 기록은 남아요.'),
+        h(DataTable, { cols: ['이름', '이메일', '상태', '관리'], rows: props.learners.map(function (l) {
+          return h('tr', { key: l.id }, h(T.TD, null, h('span', { className: 'body-md-bold' }, l.name)), h(T.TD, null, l.email || '-'),
+            h(T.TD, null, l.main ? h(T.Badge, { theme: 'primary' }, '담당자') : h(T.Badge, { theme: l.active ? 'green' : 'gray' }, l.active ? '수강 중' : '제외')),
+            h(T.TD, null, l.main ? h('span', { className: 'body-sm-regular muted' }, '파트너 정보에서 수정') : h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { toggle(l); } }, l.active ? '제외' : '다시 포함')));
+        }) }),
+        h('form', { className: 'stack', onSubmit: add, noValidate: true },
+          P('body-lg-bold', '수강생 추가'),
+          h('div', { className: 'form-grid' },
+            h(Field, { label: '이름', required: true, error: !!errs.name, help: errs.name }, h(Input, { id: 'ln-name', value: f.name, error: !!errs.name, maxLength: 60, onValue: function (v) { setF({ name: v, email: f.email }); } })),
+            h(Field, { label: '이메일', required: true, error: !!errs.email, help: errs.email || '교육과 인증 이력을 받을 이메일이에요.' }, h(Input, { id: 'ln-email', type: 'email', value: f.email, error: !!errs.email, maxLength: 120, onValue: function (v) { setF({ name: f.name, email: v }); } }))),
+          msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
+          h('div', null, h(T.Button, { type: 'submit', variant: 'primaryFilled', size: 'small', pending: busy, disabled: busy, prefixIcon: 'Icon16pxIcPlusWhite' }, '수강생 추가')))),
+      h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: props.onClose }, '닫기')));
+  }
+
+  /* 교육·자료 탭: 학습 홈 */
+  function PortalLearning(props) {
+    var partner = props.partner, learners = lmsLearners(props.app, props.learners);
+    var cur = learners.filter(function (l) { return l.id === props.learnerId; })[0] || learners[0];
+    var by = lmsRecMap(props.records);
+    var fs = useState('all'), filter = fs[0], setFilter = fs[1];
+    var mg = useState(false), manage = mg[0], setManage = mg[1];
+    var fm = useState(null), fileMsg = fm[0], setFileMsg = fm[1];
+    var open = lmsOpenCourses();
+    function statOf(c, l) { return lmsStat(c, by[lmsKey((l || cur).id, c.id)]); }
+    var stats = open.map(function (c) { return { course: c, st: statOf(c) }; });
+    var doneCount = stats.filter(function (x) { return x.st.completed; }).length;
+    var pct = Math.round(stats.reduce(function (a, x) { return a + x.st.pct; }, 0) / stats.length);
+    var minutes = stats.reduce(function (a, x) { return a + x.st.minutes; }, 0);
+    var sales = stats.filter(function (x) { return x.course.cert === 'sales' && x.st.completed; })[0];
+    var next = stats.filter(function (x) { return x.st.started && !x.st.completed; })[0] || stats.filter(function (x) { return !x.st.completed; })[0];
+    var certs = lmsCerts(learners, props.records), nt = nextTier(partner.tier);
+    var shown = COURSES.filter(function (c) { return filter === 'all' || (filter === 'cert' ? !!c.cert : c.track === filter); });
+    function nextLabel(x) {
+      var rec = by[lmsKey(cur.id, x.course.id)], done = (rec && rec.done) || {};
+      var l = x.course.lessons.filter(function (y) { return !done[y.id]; })[0];
+      return l ? '다음 차시: ' + (x.course.lessons.indexOf(l) + 1) + '차시 · ' + l.title : '다음: 평가 ' + x.course.quiz.length + '문항';
+    }
+    var hero = next ? h('div', { className: 'lms-hero', id: 'lms-hero' },
+        h('div', { className: 'stack-s', style: { minWidth: 0 } },
+          P('body-sm-bold primary-text', next.st.started ? '이어서 학습' : '추천 과정'),
+          P('head-sm-bold', next.course.title),
+          P('body-md-regular muted', nextLabel(next)),
+          h('div', { className: 'row', style: { flexWrap: 'nowrap', gap: 12, maxWidth: 420 } }, h('div', { style: { flex: 1, minWidth: 0 } }, h(LmsProgress, { pct: next.st.pct })), h('span', { className: 'body-sm-medium num' }, next.st.pct + '%'))),
+        h(T.Button, { variant: 'primaryFilled', onClick: function () { props.onOpen(next.course.id, cur.id); } }, next.st.started ? '이어서 학습' : '학습 시작'))
+      : h(Notice, { kind: 'ok', title: '열려 있는 과정을 모두 수료했어요' }, '새 과정이 열리면 이 화면에 보여요. 수료한 과정은 언제든 다시 볼 수 있어요.');
+    var resources = open.map(function (c) {
+      return { key: 'note-' + c.id, title: '학습 노트 · ' + c.title, desc: '차시 내용을 한 파일로 모았어요. 인쇄하거나 PDF로 저장할 수 있어요.', action: h(T.Button, { size: 'small', variant: 'grayScaleOutline', prefixIcon: 'Icon16pxIcDownload',
+        onClick: async function () { var r = await saveHtmlFile('학습노트-' + c.title.replace(/\s+/g, '-') + '.html', courseNotesHtml(c), '학습 노트를 저장했어요. 브라우저로 열어 인쇄하면 PDF로 만들 수 있어요.'); if (r) setFileMsg(r); } }, '파일 저장') };
+    }).concat([
+      { key: 'fee', title: '우리 회사 수수료 기준표', desc: '파트너 정보 탭에서 우리 회사에 적용되는 수수료율을 확인해요.', action: h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { props.onTab('파트너 정보'); } }, '파트너 정보 열기') },
+      { key: 'badge', title: '공식 파트너 배지', desc: '홈페이지, 제안서, 명함에 쓰는 ' + (partner.tier || 'Registered') + ' 등급 배지 이미지예요.', action: h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { props.onTab('파트너 정보'); } }, '파트너 정보 열기') },
+      { key: 'intro', title: '제품 소개서', desc: 'Timely AI · Timely Router 소개 자료', soon: true },
+      { key: 'proposal', title: '제안서 템플릿', desc: '기업용 · 공공기관용 제안서 양식', soon: true }]);
+    return h(F, null,
+      manage ? h(LearnerModal, { uid: props.uid, learners: learners, onClose: function () { setManage(false); } }) : null,
+      h('div', { className: 'between' },
+        h('label', { className: 'row body-md-medium', style: { flexWrap: 'nowrap' } }, h('span', { style: { whiteSpace: 'nowrap' } }, '수강생'),
+          h('select', { id: 'lms-learner', className: 'native', style: { width: 240, maxWidth: '60vw' }, value: cur.id, onChange: function (ev) { props.onLearner(ev.target.value); } },
+            learners.map(function (l) { return h('option', { key: l.id, value: l.id }, l.name + (l.main ? ' (담당자)' : '') + (l.active ? '' : ' · 제외')); }))),
+        h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setManage(true); } }, '수강생 관리')),
+      hero,
+      h('div', { className: 'kpis' },
+        Kpi('수료한 과정', doneCount + ' / ' + open.length), Kpi('전체 진도', pct + '%'), Kpi('학습한 시간', '약 ' + minutes + '분', '완료한 차시 기준'),
+        Kpi('세일즈 인증', sales ? '취득' : '미취득', sales ? shortDate(sales.st.completedAt) + ' 취득' : '「Timely 세일즈 기초」 수료 시')),
+      h('div', { className: 'between', style: { marginTop: 8 } }, P('head-sm-bold', '과정'),
+        h('div', { className: 'lms-chips', role: 'group', 'aria-label': '과정 구분' }, LMS_FILTERS.map(function (x) {
+          return h('button', { key: x[0], type: 'button', className: 'lms-chip', 'aria-pressed': filter === x[0] ? 'true' : 'false', onClick: function () { setFilter(x[0]); } }, x[1]);
+        }))),
+      h('div', { className: 'lms-grid' }, shown.map(function (c) {
+        var st = statOf(c), tr = LMS_TRACK[c.track], no = COURSES.indexOf(c) + 1;
+        return h('div', { key: c.id, className: 'lms-card', id: 'course-' + c.id },
+          h('div', { className: 'lms-cover ' + c.track }, h(T.Badge, { theme: tr[1] }, tr[0]), lmsStatusBadge(c, st),
+            h('span', { className: 'lms-cover-no', 'aria-hidden': 'true' }, (no < 10 ? '0' : '') + no)),
+          h('div', { className: 'lms-card-body' },
+            P('body-lg-bold', c.title), P('body-md-regular muted', c.summary),
+            h('div', { className: 'lms-card-foot' },
+              c.soon ? P('body-sm-regular muted', '내용을 준비하고 있어요. 열리면 이 화면에서 바로 학습할 수 있어요.')
+                : h(F, null, P('body-sm-regular muted', lmsMeta(c)),
+                  h('div', { className: 'row', style: { flexWrap: 'nowrap', gap: 12 } }, h('div', { style: { flex: 1, minWidth: 0 } }, h(LmsProgress, { pct: st.pct, label: c.title + ' 진도' })),
+                    h('span', { className: 'body-sm-medium num', style: { whiteSpace: 'nowrap' } }, st.lessons + '/' + c.lessons.length + '차시' + (st.passed ? ' · 평가 합격' : '')))),
+              h('div', null, h(T.Button, { size: 'small', variant: st.completed || c.soon ? 'grayScaleOutline' : 'primaryFilled', disabled: !!c.soon, onClick: function () { props.onOpen(c.id, cur.id); } },
+                c.soon ? '준비 중' : st.completed ? '다시 보기' : st.started ? '이어서 학습' : '학습 시작')))));
+      })),
+      h('div', { className: 'stack-s', style: { marginTop: 8 } }, P('head-sm-bold', '우리 회사 인증 현황'),
+        P('body-md-regular muted', '인증 인력 ' + certs.people + '명 (세일즈 ' + certs.sales + '명 · 기술 ' + certs.tech + '명)' +
+          (nt ? ' · ' + nt.name + ' 등급 요건은 인증 인력 ' + nt.people + '명(기술 ' + nt.tech + '명 포함)이에요.' : ''))),
+      h(DataTable, { cols: ['수강생', '이메일', '수료한 과정', '세일즈 인증', '기술 인증'], rows: learners.map(function (l) {
+        function cert(kind) {
+          var hit = COURSES.filter(function (c) { return c.cert === kind && statOf(c, l).completed; })[0];
+          return hit ? h(T.Badge, { theme: 'green' }, shortDate(statOf(hit, l).completedAt) + ' 취득') : h('span', { className: 'muted' }, '-');
+        }
+        return h('tr', { key: l.id }, h(T.TD, null, h('span', { className: 'body-md-bold' }, l.name), l.active ? null : h('span', { className: 'body-sm-regular muted' }, ' · 제외')), h(T.TD, null, l.email || '-'),
+          h(T.TD, null, h('span', { className: 'num' }, open.filter(function (c) { return statOf(c, l).completed; }).length + ' / ' + open.length)), h(T.TD, null, cert('sales')), h(T.TD, null, cert('tech')));
+      }) }),
+      h('div', { className: 'stack-s', style: { marginTop: 8 } }, P('head-sm-bold', '자료실'), P('body-md-regular muted', '영업에 쓰는 자료를 받아요.')),
+      fileMsg ? h(Notice, { kind: fileMsg.kind }, fileMsg.text) : null,
+      h('div', { className: 'box', style: { padding: '4px 20px' } }, resources.map(function (r) {
+        return h('div', { key: r.key, className: 'lms-res' },
+          h('div', { className: 'stack-s', style: { gap: 2, minWidth: 0 } }, P('body-md-bold', r.title), P('body-sm-regular muted', r.desc)),
+          r.soon ? h(T.Badge, { theme: 'gray' }, '준비 중') : r.action);
+      })));
+  }
+
+  /* 관리자: 교육 현황 */
+  function AdminLearning(props) {
+    var c = props.ctx;
+    var o = useState(null), open = o[0], setOpen = o[1];
+    var pv = useState(null), preview = pv[0], setPreview = pv[1];
+    var approved = c.partners.filter(function (x) { return x.status === 'approved'; });
+    var openCourses = lmsOpenCourses();
+    if (preview) return h(CoursePlayer, { key: preview, bare: true, preview: true, course: COURSE_BY_ID[preview], learner: { id: 'preview', name: '미리보기' }, onExit: function () { setPreview(null); window.scrollTo(0, 0); } });
+    var rows = approved.map(function (pr) { var L = c.learning(pr.id); return { pr: pr, L: L, by: lmsRecMap(L.records) }; });
+    var sum = rows.reduce(function (a, x) { a.learners += x.L.learners.filter(function (l) { return l.active; }).length; a.sales += x.L.certs.sales; a.tech += x.L.certs.tech; if (x.L.certs.sales > 0) a.ready++; return a; }, { learners: 0, sales: 0, tech: 0, ready: 0 });
+    function best(x, course) {   // 그 과정에서 가장 많이 나간 수강생의 상태
+      var top = lmsStat(course, null), score = -1;
+      x.L.learners.forEach(function (l) {
+        var st = lmsStat(course, x.by[lmsKey(l.id, course.id)]), sc = st.completed ? 1000 : st.started ? st.pct + 1 : 0;
+        if (sc > score) { score = sc; top = st; }
+      });
+      return top;
+    }
+    var cur = open ? rows.filter(function (x) { return x.pr.id === open; })[0] : null;
+    return h(F, null,
+      PageHead('교육 현황', '파트너별 수강과 인증 현황이에요. 인증 인력은 등급 요건을 확인할 때 써요.'),
+      h('div', { className: 'kpis', style: { width: '100%' } },
+        Kpi('수강생', sum.learners + '명', '승인 파트너 전체'), Kpi('세일즈 인증 인력', sum.sales + '명'), Kpi('기술 인증 인력', sum.tech + '명', '기술 과정 준비 중'),
+        Kpi('세일즈 인증을 갖춘 파트너', sum.ready + ' / ' + approved.length + '곳', 'Registered 요건')),
+      h('div', { style: { width: '100%' } }, h(DataTable, {
+        cols: ['회사명', '등급', '수강생', '필수 과정', '세일즈 인증', '기술 인증', '다음 등급 인증 요건', '최근 학습'], empty: '승인된 파트너가 없어요.',
+        rows: rows.map(function (x) {
+          var pr = x.pr, L = x.L, nt = nextTier(pr.tier), req = best(x, COURSE_BY_ID.start);
+          var last = L.records.map(function (r) { return r.updatedAt; }).sort().pop();
+          return h('tr', { key: pr.id, className: 'clickable', tabIndex: 0, onClick: function () { setOpen(pr.id); }, onKeyDown: function (e) { if (e.key === 'Enter') setOpen(pr.id); } },
+            h(T.TD, null, h('span', { className: 'body-md-bold' }, pr.company)), h(T.TD, null, h(T.Badge, { theme: pr.tier === 'Premier' ? 'master' : pr.tier === 'Advanced' ? 'primary' : 'gray' }, pr.tier)),
+            h(T.TD, null, L.learners.filter(function (l) { return l.active; }).length + '명'),
+            h(T.TD, null, req.completed ? h(T.Badge, { theme: 'green' }, '수료') : req.started ? h(T.Badge, { theme: 'yellow' }, '학습 중 ' + req.pct + '%') : h(T.Badge, { theme: 'gray' }, '수강 전')),
+            h(T.TD, null, h('span', { className: 'num' }, L.certs.sales + '명')), h(T.TD, null, h('span', { className: 'num' }, L.certs.tech + '명')),
+            h(T.TD, null, nt ? (L.certs.people >= nt.people && L.certs.tech >= nt.tech ? nt.name + ' 요건 충족' : nt.name + ': 인증 ' + L.certs.people + '/' + nt.people + '명 · 기술 ' + L.certs.tech + '/' + nt.tech + '명') : '최상위'),
+            h(T.TD, null, h('span', { className: 'num' }, shortDate(last))));
+        }) })),
+      h('div', { className: 'stack-s', style: { width: '100%', marginTop: 8 } }, P('head-sm-bold', '과정 구성'), P('body-md-regular muted', '파트너에게 보이는 과정이에요. 미리보기는 기록을 남기지 않아요.')),
+      h('div', { style: { width: '100%' } }, h(DataTable, { cols: ['과정', '구분', '차시', '학습 시간', '평가', '상태', '미리보기'], rows: COURSES.map(function (co) {
+        var tr = LMS_TRACK[co.track];
+        return h('tr', { key: co.id }, h(T.TD, null, h('span', { className: 'body-md-bold' }, co.title)), h(T.TD, null, h(T.Badge, { theme: tr[1] }, tr[0])),
+          h(T.TD, null, co.soon ? '-' : co.lessons.length + '차시'), h(T.TD, null, co.soon ? '-' : '약 ' + lmsMinutes(co) + '분'), h(T.TD, null, co.soon ? '-' : co.quiz.length + '문항 · ' + LMS_PASS + '점 이상'),
+          h(T.TD, null, h(T.Badge, { theme: co.soon ? 'gray' : 'green' }, co.soon ? '준비 중' : '공개')),
+          h(T.TD, null, co.soon ? h('span', { className: 'muted' }, '-') : h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setPreview(co.id); window.scrollTo(0, 0); } }, '미리보기')));
+      }) })),
+      cur ? h(T.Modal, { open: true, title: cur.pr.company + ' 교육 현황', subTitle: cur.pr.tier + ' 등급 · 인증 인력 ' + cur.L.certs.people + '명 (세일즈 ' + cur.L.certs.sales + '명 · 기술 ' + cur.L.certs.tech + '명)', size: 'lg', headerClose: true, onClose: function () { setOpen(null); } },
+        h('div', { className: 'stack', style: { maxHeight: '60vh', overflowY: 'auto', paddingRight: 4 } },
+          h(DataTable, { cols: ['수강생', '이메일'].concat(openCourses.map(function (co) { return co.title; })), rows: cur.L.learners.map(function (l) {
+            return h('tr', { key: l.id }, h(T.TD, null, h('span', { className: 'body-md-bold' }, l.name), l.main ? h('span', { className: 'body-sm-regular muted' }, ' · 담당자') : l.active ? null : h('span', { className: 'body-sm-regular muted' }, ' · 제외')), h(T.TD, null, l.email || '-'),
+              openCourses.map(function (co) {
+                var rec = cur.by[lmsKey(l.id, co.id)], st = lmsStat(co, rec);
+                return h(T.TD, { key: co.id }, st.completed ? h('span', { className: 'num' }, shortDate(st.completedAt) + ' 수료 · ' + (rec.quiz.best != null ? rec.quiz.best : rec.quiz.score) + '점')
+                  : st.started ? h('span', { className: 'num' }, '학습 중 ' + st.pct + '%' + (rec.quiz && !rec.quiz.passed ? ' · 평가 ' + rec.quiz.score + '점' : '')) : h('span', { className: 'muted' }, '수강 전'));
+              }));
+          }) }),
+          P('body-sm-regular muted', '수강 기록은 파트너가 학습하면서 남긴 값이에요. 이 화면에서는 고칠 수 없어요.')),
+        h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: function () { setOpen(null); } }, '닫기'))) : null);
   }
 
   /* ───────── 직원 화면 ─────────
@@ -1456,7 +2163,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
           supDef.loading ? null : h(StaffSupplierBox, { uid: uid, supplier: sup })));
   }
   function StaffAccountBox(props) {
-    var user = props.user;
+    var user = props.user, isPartner = !!props.partner, px = isPartner ? 'ac' : 'sf';   // 파트너 계정은 부서·팀 칸이 없다
     var s = useState({ name: user.name || '', phone: user.phone || '', team: user.team || '' }), f = s[0], setF = s[1];
     var e = useState({}), errs = e[0], setErrs = e[1];
     var m = useState(null), msg = m[0], setMsg = m[1];
@@ -1469,26 +2176,30 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       if (!phoneOk(f.phone)) next.phone = '휴대폰 번호를 확인해 주세요.';
       setErrs(next);
       if (Object.keys(next).length) return;
-      if (f.name.trim() === (user.name || '') && normPhone(f.phone) === (user.phone || '') && f.team.trim() === (user.team || '')) { setMsg({ kind: 'danger', text: '바뀐 내용이 없어요.' }); return; }
+      if (f.name.trim() === (user.name || '') && normPhone(f.phone) === (user.phone || '') && (isPartner || f.team.trim() === (user.team || ''))) { setMsg({ kind: 'danger', text: '바뀐 내용이 없어요.' }); return; }
       setMsg(null); ask.show();
     }
     async function doSave() {
       try {
-        await platform.db.doc('accounts/' + props.uid).update({ name: f.name.trim(), phone: normPhone(f.phone), team: f.team.trim(), staff: true, updatedAt: new Date().toISOString() });
-        setMsg({ kind: 'ok', text: '직원 정보를 고쳤어요.' });
+        var upd = { name: f.name.trim(), phone: normPhone(f.phone), updatedAt: new Date().toISOString() };
+        if (!isPartner) { upd.team = f.team.trim(); upd.staff = true; }
+        await platform.db.doc('accounts/' + props.uid).update(upd);
+        setMsg({ kind: 'ok', text: isPartner ? '계정 정보를 고쳤어요.' : '직원 정보를 고쳤어요.' });
       } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); }
     }
     return h('form', { className: 'box stack', onSubmit: save, noValidate: true },
-      ask.open ? h(ConfirmModal, { title: '직원 정보를 고칠까요?', items: [['이름', f.name.trim()], ['휴대폰', f.phone.trim()], ['부서·팀', f.team.trim()]],
+      ask.open ? h(ConfirmModal, { title: isPartner ? '계정 정보를 고칠까요?' : '직원 정보를 고칠까요?', items: [['이름', f.name.trim()], ['휴대폰', f.phone.trim()], ['부서·팀', isPartner ? '' : f.team.trim()]],
         note: '이름과 휴대폰 번호는 ID를 찾을 때도 써요.', confirmLabel: '저장하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } }) : null,
-      h('div', { className: 'stack-s' }, P('head-sm-bold', '내 직원 정보'), P('body-md-regular muted', '회사 이메일이 @' + STAFF_DOMAIN + ' 이라 타임리 직원으로 인식했어요. 회사 이메일(ID)은 바꿀 수 없어요.')),
+      h('div', { className: 'stack-s' }, P('head-sm-bold', isPartner ? '내 로그인 계정' : '내 직원 정보'), P('body-md-regular muted', isPartner
+        ? '로그인할 때 쓰는 계정이에요. 이름과 휴대폰 번호는 ID를 찾을 때 쓰고, 새 견적서의 담당자 이름에도 들어가요. 회사 이메일(ID)은 바꿀 수 없어요.'
+        : '회사 이메일이 @' + STAFF_DOMAIN + ' 이라 타임리 직원으로 인식했어요. 회사 이메일(ID)은 바꿀 수 없어요.')),
       h('div', { className: 'form-grid' },
-        h(Field, { label: '회사 이메일 (ID)' }, h(Input, { id: 'sf-email', value: user.email, onValue: function () {}, disabled: true })),
-        h(Field, { label: '부서·팀' }, h(Input, { id: 'sf-team', value: f.team, onValue: set('team'), placeholder: '예: 전략기획팀', maxLength: 60 })),
-        h(Field, { label: '이름', required: true, error: !!errs.name, help: errs.name }, h(Input, { id: 'sf-name', value: f.name, onValue: set('name'), error: !!errs.name, maxLength: 60 })),
-        h(Field, { label: '휴대폰 번호', required: true, error: !!errs.phone, help: errs.phone }, h(Input, { id: 'sf-phone', type: 'tel', value: f.phone, onValue: set('phone'), placeholder: '010-0000-0000', error: !!errs.phone }))),
+        h(Field, { label: '회사 이메일 (ID)', full: isPartner }, h(Input, { id: px + '-email', value: user.email, onValue: function () {}, disabled: true })),
+        isPartner ? null : h(Field, { label: '부서·팀' }, h(Input, { id: 'sf-team', value: f.team, onValue: set('team'), placeholder: '예: 전략기획팀', maxLength: 60 })),
+        h(Field, { label: '이름', required: true, error: !!errs.name, help: errs.name }, h(Input, { id: px + '-name', value: f.name, onValue: set('name'), error: !!errs.name, maxLength: 60 })),
+        h(Field, { label: '휴대폰 번호', required: true, error: !!errs.phone, help: errs.phone }, h(Input, { id: px + '-phone', type: 'tel', value: f.phone, onValue: set('phone'), placeholder: '010-0000-0000', error: !!errs.phone }))),
       msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
-      h('div', null, h(T.Button, { variant: 'primaryFilled', type: 'submit' }, '직원 정보 저장')));
+      h('div', null, h(T.Button, { variant: 'primaryFilled', type: 'submit' }, isPartner ? '계정 정보 저장' : '직원 정보 저장')));
   }
   function StaffSupplierBox(props) {
     var sup = props.supplier || {};
@@ -2488,6 +3199,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     { key: 'quotes', label: '발행 견적서', icon: 'Icon16pxIcDocument' },
     { key: 'deals', label: '딜 검토', icon: 'Icon16pxIcSidebarFolder', activeIcon: 'Icon16pxIcSidebarFolderColor' },
     { key: 'rebates', label: '리베이트 결정', icon: 'Icon16pxIcPayments', activeIcon: 'Icon16pxIcPaymentsColor' },
+    { key: 'learning', label: '교육 현황', icon: 'Icon16pxIcBookOpen' },
     { key: 'log', label: '결정 기록', icon: 'Icon16pxIcList' }
   ];
   var APP_STATUS = { approved: ['승인', 'green'], hold: ['보류', 'yellow'], rejected: ['반려', 'red'] };
@@ -2512,6 +3224,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var custMap = useMany(approvedIds.map(function (id) { return 'deals/' + id + '/customers'; }));
     var quoteMap = useMany(quoteOwnerIds.map(function (id) { return 'deals/' + id + '/quotes'; }));
     var custRevMap = useMany(approvedIds.map(function (id) { return 'partners/' + id + '/customerReviews'; }));
+    var learnerMap = useMany(approvedIds.map(function (id) { return 'deals/' + id + '/learners'; }));
+    var learningMap = useMany(approvedIds.map(function (id) { return 'deals/' + id + '/learning'; }));
     var nameOf = useNames(log.rows.map(function (r) { return r.by; }).concat(partners.rows.map(function (r) { return r.decidedBy; })));
 
     if (!p.ready || !access.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
@@ -2548,7 +3262,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var hqWaiting = customers.filter(function (x) { return custStatus(x).owner === 'hq'; });
 
     function ownerName(id) { var s = staffById[id]; return s ? STAFF_COMPANY + ' · ' + (s.name || '직원') : (partnerById[id] || {}).company || '-'; }
-    var ctx = { staff: staff, isAdminStaff: isAdminStaff, ownerName: ownerName, apps: apps.rows, partners: partners.rows, partnerById: partnerById, appById: appById, deals: allDeals, customers: customers, issuedQuotes: issuedQuotes, log: log.rows, nameOf: nameOf, go: setSec };
+    function learningOf(pid) {
+      var learners = lmsLearners(appById[pid], learnerMap['deals/' + pid + '/learners']), records = learningMap['deals/' + pid + '/learning'] || [];
+      return { learners: learners, records: records, certs: lmsCerts(learners, records) };
+    }
+    var ctx = { learning: learningOf, staff: staff, isAdminStaff: isAdminStaff, ownerName: ownerName, apps: apps.rows, partners: partners.rows, partnerById: partnerById, appById: appById, deals: allDeals, customers: customers, issuedQuotes: issuedQuotes, log: log.rows, nameOf: nameOf, go: setSec };
     var items = ADMIN_MENU.map(function (m) {
       return { label: m.label, to: '/admin/' + m.key, icon: m.icon, activeIcon: m.activeIcon || m.icon, isNew: (m.key === 'applications' && pendingApps.length > 0) || (m.key === 'deals' && pendingDeals.length > 0) || (m.key === 'customers' && hqWaiting.length > 0) };
     });
@@ -2566,6 +3284,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       staff: h(AdminStaff, { ctx: ctx }),
       deals: h(AdminDeals, { ctx: ctx }),
       rebates: h(AdminRebates, { ctx: ctx }),
+      learning: h(AdminLearning, { ctx: ctx }),
       log: h(AdminLog, { ctx: ctx })
     }[sec];
     return h('div', { className: 'admin-shell bg-bg-lighter' },
@@ -2765,7 +3484,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
               (c.appById[pr.id] || {}).infoUpdatedAt ? h('span', { className: 'body-sm-regular muted num', style: { whiteSpace: 'nowrap' } }, shortDate(c.appById[pr.id].infoUpdatedAt) + ' 수정') : null)));
         }) })),
       edit ? h(PartnerInfoAdminModal, { key: edit, partner: c.partnerById[edit], app: c.appById[edit], onClose: function () { setEdit(null); } }) : null,
-      open ? h(TierModal, { partner: c.partnerById[open], deals: c.deals.filter(function (d) { return d.partnerId === open; }), onClose: function () { setOpen(null); } }) : null);
+      open ? h(TierModal, { partner: c.partnerById[open], certs: c.learning(open).certs, deals: c.deals.filter(function (d) { return d.partnerId === open; }), onClose: function () { setOpen(null); } }) : null);
   }
 
   function TierModal(props) {
@@ -2807,12 +3526,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       note: '결정 기록에 남고, 기록은 고치거나 지울 수 없어요.', confirmLabel: '바꾸기',
       busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); }
     });
-    return h(T.Modal, { open: true, title: pr.company + ' 등급·수수료율 조정', subTitle: '판매 실적 ' + won(m.sales) + ' · 계약 딜 ' + m.closed + '건', size: 'lg', headerClose: true, onClose: props.onClose },
+    return h(T.Modal, { open: true, title: pr.company + ' 등급·수수료율 조정', subTitle: '판매 실적 ' + won(m.sales) + ' · 계약 딜 ' + m.closed + '건' + (props.certs ? ' · 인증 인력 ' + props.certs.people + '명(기술 ' + props.certs.tech + '명)' : ''), size: 'lg', headerClose: true, onClose: props.onClose },
       h('div', { className: 'stack', style: { maxHeight: '60vh', overflowY: 'auto', paddingRight: 4 } },
         h(Field, { label: '등급' }, h(T.Dropdown, { options: opts(TIERS.map(function (x) { return x.name; })), value: tier, onSelect: setTier })),
         P('body-sm-regular muted', TIERS.map(function (x) { return x.name + ' ' + (x.min ? won(x.min) + ' 이상' : '조건 없음'); }).join(' · ')),
         h(Field, { label: '파트너 수수료율' }, h(PricingEditor, { value: draft, onChange: setDraft })),
-        h(Field, { label: '변경 근거', required: true, help: '인증 인력·레퍼런스 확인 내용 등을 적어 주세요.' }, h('textarea', { id: 't-reason', className: 'textarea', value: reason, onChange: function (ev) { setReason(ev.target.value); } })),
+        h(Field, { label: '변경 근거', required: true, help: '인증 인력(교육 현황 메뉴)·레퍼런스 확인 내용 등을 적어 주세요.' }, h('textarea', { id: 't-reason', className: 'textarea', value: reason, onChange: function (ev) { setReason(ev.target.value); } })),
         msg ? h(Notice, { kind: 'danger' }, msg) : null),
       h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: props.onClose }, '취소'), h(T.Button, { variant: 'primaryFilled', pending: busy, disabled: busy, onClick: save }, '변경하기')));
   }
