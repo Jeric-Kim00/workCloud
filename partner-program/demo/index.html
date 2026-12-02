@@ -1520,7 +1520,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         empty: c.issuedQuotes.length ? '조건에 맞는 견적서가 없어요. 검색 조건을 바꿔 보세요.' : '아직 발행된 견적서가 없어요.',
         rows: rows.map(function (x) {
           return h('tr', { key: x.key }, h(T.TD, null, h('span', { className: 'num' }, shortDate(x.issue.at))), h(T.TD, null, pname(x.partnerId)), h(T.TD, null, h('span', { className: 'body-md-bold' }, x.customerName || '-')),
-            h(T.TD, null, h('span', { className: 'num' }, x.issue.number)), h(T.TD, null, quoteTypeLabel(x.type, x.issue.snapshot)), h(T.TD, null, 'v' + x.issue.v), h(T.TD, null, h('span', { className: 'num' }, wonFull(x.total || 0))),
+            h(T.TD, null, h('span', { className: 'num' }, x.issue.number)), h(T.TD, null, quoteTypeLabel(x.type, x.issue.snapshot)), h(T.TD, null, 'v' + x.issue.v), h(T.TD, null, h('span', { className: 'num' }, quoteTotalText(x.issue.snapshot, x.total))),
             h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setMsg(null); setOpen(x); } }, '열기')));
         }) })),
       open ? h(T.Modal, { open: true, title: (open.customerName || '고객명 없음') + ' · ' + open.issue.number, subTitle: pname(open.partnerId) + ' · v' + open.issue.v + ' · ' + shortDate(open.issue.at) + ' 발행', size: 'xl', headerClose: true, onClose: function () { setOpen(null); } },
@@ -1569,7 +1569,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   var QSUBJECT = { router: 'Timely Router 이용 견적', post: 'Timely Router 후불 이용 견적', poc: 'Timely Router 선불 PoC 이용 견적', ai: 'Timely AI 이용 견적' };
   var QCOND = {
     router: '본 견적은 예상 이용금액이며 실제 이용량에 따라 정산합니다. 이용 및 정산 조건은 별도 합의합니다.',
-    post: '본 견적은 후불 이용 조건의 예상 금액입니다. 실제 청구액은 매월 실제 이용금액에 청구할인율을 적용해 산정하며, 이용 및 정산 조건은 별도 합의합니다.',
+    post: '본 견적은 후불 이용 조건을 안내합니다. 이용금액은 달러(USD)로 집계하고, 청구 환율과 청구할인율을 적용해 원화로 청구합니다. 이용 및 정산 조건은 별도 합의합니다.',
     poc: '본 견적은 선불 PoC 이용 제안이며, 이용 및 정산 조건은 별도 합의합니다.',
     ai: '상품 구성과 단가는 담당자 입력 기준의 제안이며, 이용 조건은 별도 합의합니다.'
   };
@@ -1589,8 +1589,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     ['order', '차감 순서 제안', 'select', ['미정', '무상 크레딧 우선 차감 제안', '유상 예산 우선 차감 제안']],
     ['freeTerms', '무상 이용 조건 제안', 'area']
   ];
-  // 후불 라우터: 매월 실제 이용금액을 청구하고, 청구할 때 청구할인율을 적용한다.
+  // 후불 라우터: 이용금액은 달러로 집계하고, 청구할 때 청구 환율과 청구할인율을 적용해 원화로 청구한다.
   var BILL_CYCLES = ['월 1회', '분기 1회', '별도 합의'];
+  var FX_BASES = ['미정', '청구 대상 월 말일 매매기준율', '청구 대상 월 평균 매매기준율', '청구서 발행일 매매기준율', '별도 합의'];
   var TERMS_POST = [
     ['payDue', '납부 기한 제안', 'select', ['미정', '청구일로부터 14일 이내', '청구일로부터 30일 이내', '청구한 달의 말일까지', '별도 합의']],
     ['discountScope', '청구할인 적용 대상', 'text'],
@@ -1613,7 +1614,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     return {
       number: quoteNumber(), type: o.type || 'router', customerId: c.id || null,
       customer: { name: c.name || '', contact: '', email: '', phone: '' },
-      amount: '1,000,000', months: '12', billDiscount: '', billCycle: BILL_CYCLES[0], start: t, end: addDays(t, 30), sender: user.name || app.name || '',
+      amount: '1,000,000', usd: '', months: '12', billDiscount: '', billCycle: BILL_CYCLES[0], start: t, end: addDays(t, 30), sender: user.name || app.name || '',
       platformOn: false, platformFee: '0', supportOn: false, supportFee: '0', devOn: false, devFee: '0', scope: '',
       quoteDate: t, validUntil: addDays(t, 7), discount: '별도 협의',
       fx: { on: false, rate: '1400', date: t, source: '서울외국환중개 매매기준율' },
@@ -1638,14 +1639,28 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
   function isMonths(x) { var n = num(x); return Number.isInteger(n) && n >= 1 && n <= 120; }
   function isRate(x) { var s = String(x == null ? '' : x).trim(); return /^\d+(\.\d{1,2})?$/.test(s) && Number(s) <= 100; }
-  // 후불 라우터의 월 기준 금액. 청구할인율이 비어 있으면 rate는 0으로 계산하고 entered로 구분한다.
+  function plainStr(x) { return String(x == null ? '' : x).replace(/,/g, '').trim(); }
+  function isUsd(x) { var s = plainStr(x); return /^\d+(\.\d{1,2})?$/.test(s) && Number(s) > 0 && Number(s) <= 1e9; }
+  function isFx(x) { var s = plainStr(x); return /^\d+(\.\d{1,4})?$/.test(s) && Number(s) > 0 && Number(s) <= 100000; }
+  // 후불 라우터의 월 기준 금액. 월 예상 이용금액(USD)은 선택 입력이고, 넣으면 추산 환율로 원화 금액을 추산한다(estimate).
+  // 청구할인율이 비어 있으면 rate는 0으로 계산하고 entered로 구분한다.
+  // usd 항목이 없는 견적(legacy)은 달러 입력을 넣기 전에 저장한 것으로, amount가 원화 월 예상 이용금액이다.
   function postInfo(q) {
-    var m = num(q.amount) || 0, n = isMonths(q.months) ? num(q.months) : 0, entered = isRate(q.billDiscount), r = entered ? Number(String(q.billDiscount).trim()) : 0;
-    var dm = Math.round(m * r / 100);
-    return { monthly: m, months: n, rate: r, entered: entered, monthlyDiscount: dm, monthlyBill: m - dm, cycle: BILL_CYCLES.indexOf(q.billCycle) >= 0 ? q.billCycle : BILL_CYCLES[0] };
+    var legacy = q.usd === undefined, n = isMonths(q.months) ? num(q.months) : 0, entered = isRate(q.billDiscount), r = entered ? Number(String(q.billDiscount).trim()) : 0;
+    var usdBlank = !legacy && plainStr(q.usd) === '', usdOk = !legacy && isUsd(q.usd), fxOk = isFx(q.fx && q.fx.rate);
+    var usd = usdOk ? Number(plainStr(q.usd)) : 0, fx = fxOk ? Number(plainStr(q.fx.rate)) : 0;
+    var m = legacy ? (num(q.amount) || 0) : (usdOk && fxOk ? Math.round(usd * fx) : 0), dm = Math.round(m * r / 100);
+    return { legacy: legacy, usd: usd, fx: fx, usdBlank: usdBlank, usdOk: usdOk, fxOk: fxOk, estimate: m > 0, monthly: m, months: n, rate: r, entered: entered, monthlyDiscount: dm, monthlyBill: m - dm,
+      cycle: BILL_CYCLES.indexOf(q.billCycle) >= 0 ? q.billCycle : BILL_CYCLES[0] };
   }
   function billRateLabel(q) { var p = postInfo(q); return !p.entered ? '입력 필요' : p.rate ? plainNum(p.rate) + '%' : '할인 없음 (0%)'; }
+  function billFormula(q) { var p = postInfo(q); return '청구액 = 실제 이용금액(USD) × 청구 환율' + (p.rate ? ' × ' + plainNum(Math.round((100 - p.rate) * 100) / 100) + '%' : '') + ' (VAT 별도)'; }
   function quoteTypeLabel(type, q) { return (QTYPES[type] || '-') + (type === 'post' && q ? ' · 청구할인 ' + billRateLabel(q) : ''); }
+  // 예상 금액 없이 낸 후불 견적은 총액 자리에 "실사용 청구"를 쓴다.
+  function quoteOpen(q) { return !!q && q.type === 'post' && !postInfo(q).estimate; }
+  function quoteTotalText(q, total) { return quoteOpen(q) ? (total ? '실사용 청구 + 별도 서비스비 ' + wonFull(total) : '실사용 청구') : wonFull(total || 0); }
+  var MSG_USD = '월 예상 이용금액은 0보다 큰 달러 금액으로, 소수 둘째 자리까지 입력해 주세요. 모르면 비워 두세요.';
+  var MSG_FX = '환율은 0 초과 100,000 이하, 소수 넷째 자리까지 입력하세요.';
   var MSG_MONTHS = '예상 이용 개월 수는 1~120 사이 정수로 입력해 주세요.';
   var MSG_RATE = '청구할인율은 0~100 사이 숫자로, 소수 둘째 자리까지 입력해 주세요. 할인이 없으면 0을 넣어 주세요.';
   // 품목 줄, 합계 줄, 최종 금액을 계산한다.
@@ -1674,9 +1689,15 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     }
     if (q.type === 'post') {
       // 청구할인은 달마다 원 단위로 반올림해 적용하고, 별도 서비스비에는 적용하지 않는다.
-      var p = postInfo(q), use = p.monthly * p.months;
-      rows.push({ name: 'Router 월 예상 이용금액', qty: p.months, unit: '개월', price: p.monthly, amount: use, note: '후불 · 실사용 청구' });
-      var pfix = fixedRows(), pd = p.monthlyDiscount * p.months, psup = use + pfix - pd, pv = Math.round(psup / 10);
+      var p = postInfo(q), use = p.monthly * p.months, pfix;
+      if (!p.estimate) {   // 예상 금액 없이: 이용금액 줄은 금액을 비우고, 별도 서비스비가 있으면 그것만 합산한다
+        rows.push({ name: 'Router 이용금액 (USD 집계)', qtyText: '—', unit: '사용량', priceText: '실사용', amountText: '실사용 청구', amount: 0, note: '후불 · 원화 청구' });
+        pfix = fixedRows();
+        if (pfix) { var fv = Math.round(pfix / 10); total = pfix + fv; lines.push(['별도 서비스비 공급가액', pfix], ['부가가치세', fv], ['별도 서비스비 합계', total]); }
+        return { rows: rows, lines: lines, total: total, subtotal: pfix, discount: 0, cut: 0, open: true };
+      }
+      rows.push({ name: 'Router 월 예상 이용금액' + (p.legacy ? '' : ' (USD ' + plainNum(p.usd) + ')'), qty: p.months, unit: '개월', price: p.monthly, amount: use, note: '후불 · 실사용 청구' });
+      pfix = fixedRows(); var pd = p.monthlyDiscount * p.months, psup = use + pfix - pd, pv = Math.round(psup / 10);
       total = psup + pv;
       if (pd) lines.push(['예상 공급가액 (할인 전)', use + pfix], ['청구할인 금액 (' + plainNum(p.rate) + '%)', -pd], ['부가가치세 (할인 후 기준)', pv], ['예상 청구 총액', total]);
       else lines.push(['예상 공급가액', psup], ['부가가치세', pv], ['예상 청구 총액', total]);
@@ -1697,8 +1718,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function quoteStep1Errors(q) {
     var e = {};
     if (!q.customer.name.trim()) e.name = '고객명을 입력해 주세요.';
-    if (q.type !== 'ai' && !isWon(q.amount, 1)) e.amount = '1원부터 1조 원까지, 원 단위로 입력해 주세요.';
+    if (q.type !== 'ai' && q.type !== 'post' && !isWon(q.amount, 1)) e.amount = '1원부터 1조 원까지, 원 단위로 입력해 주세요.';
     if (q.type === 'post') {
+      var p1 = postInfo(q);
+      if (!p1.usdBlank && !p1.usdOk) e.usd = MSG_USD;
+      else if (p1.usdOk && !p1.fxOk) e.fx = MSG_FX;
       if (!isMonths(q.months)) e.months = MSG_MONTHS;
       if (!isRate(q.billDiscount)) e.billDiscount = MSG_RATE;
     }
@@ -1711,13 +1735,15 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function quoteErrors(q) {
     var out = [], c = quoteCalc(q);
     if (!q.customer.name.trim()) out.push('고객명을 입력해 주세요.');
-    var wons = q.type === 'ai' ? [q.ai.discount] : [q.amount].concat(q.platformOn ? [q.platformFee] : [], q.supportOn ? [q.supportFee] : [], q.devOn ? [q.devFee] : []);
+    var pq = q.type === 'post' ? postInfo(q) : null;
+    var wons = q.type === 'ai' ? [q.ai.discount] : (pq && !pq.legacy ? [] : [q.amount]).concat(q.platformOn ? [q.platformFee] : [], q.supportOn ? [q.supportFee] : [], q.devOn ? [q.devFee] : []);
     if (q.type === 'poc' && String(q.terms.freeAmount || '').trim()) wons.push(q.terms.freeAmount);
     if (wons.some(function (x) { return !isWon(x, 0); })) out.push('원화 금액은 0~1조 원의 정수여야 합니다.');
     else if (q.type === 'post' && !isMonths(q.months)) out.push(MSG_MONTHS);
-    else if (c.total <= 0 || c.subtotal <= 0) out.push('이용금액은 0원보다 커야 합니다.');
+    else if (!c.open && (c.total <= 0 || c.subtotal <= 0)) out.push('이용금액은 0원보다 커야 합니다.');
     else if (c.subtotal > MAXWON) out.push('예상 이용금액 합계는 1조 원 이하여야 합니다.');
-    if (q.type === 'post' && !isRate(q.billDiscount)) out.push(MSG_RATE);
+    if (pq && !isRate(q.billDiscount)) out.push(MSG_RATE);
+    if (pq && !pq.legacy && !pq.usdBlank && !pq.usdOk) out.push(MSG_USD);
     if (q.type === 'ai') {
       if (!q.ai.items.length) out.push('항목을 추가해 주세요.');
       if (q.ai.items.some(function (it) { return [it.qty, it.price].concat(it.mode === 'period' || it.mode === 'periodTotal' ? [it.monthly, it.months] : []).some(function (x) { var n = num(x); return !(n >= 0) || !/^\d+(\.\d{1,4})?$/.test(String(x).replace(/,/g, '').trim()); }); })) out.push('항목의 수량과 단가는 0 이상, 소수 넷째 자리까지 입력해 주세요.');
@@ -1730,19 +1756,22 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       if (q.validUntil < q.quoteDate) out.push('견적 유효일을 확인해 주세요.');
     }
     if (q.customer.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(q.customer.email.trim())) out.push('이메일을 확인해 주세요.');
-    if (q.fx.on) {
-      var r = num(q.fx.rate);
-      if (!(r > 0 && r <= 100000) || !/^\d+(\.\d{1,4})?$/.test(String(q.fx.rate).replace(/,/g, '').trim())) out.push('환율은 0 초과 100,000 이하, 소수 넷째 자리까지 입력하세요.');
-      if (!isYmd(q.fx.date) || !String(q.fx.source || '').trim()) out.push('참고 환율의 기준일과 출처를 입력해 주세요.');
+    // 후불은 달러 금액을 넣었을 때만 환율이 필요하다. 다른 유형은 "참고 환율 표시"를 켰을 때만 본다.
+    if (pq ? pq.usdOk : q.fx.on) {
+      if (!isFx(q.fx.rate)) out.push(MSG_FX);
+      if (!isYmd(q.fx.date) || !String(q.fx.source || '').trim()) out.push((pq ? '추산' : '참고') + ' 환율의 기준일과 출처를 입력해 주세요.');
     }
     return out;
   }
 
-  // 견적서 로고: 없음 / 타임리 AI 로고 / 직접 올린 이미지(PNG·JPEG 데이터 주소만 허용)
+  // 견적서 로고: 없음 / 공식 파트너 배지 / 타임리 AI 로고 / Timely Router 로고 / 직접 올린 이미지(PNG·JPEG 데이터 주소만 허용)
+  // Timely Router 로고는 공식 브랜드 에셋(logo-timely-router.svg)이다. 여백만 줄였고(viewBox) path는 그대로다.
+  var ROUTER_LOGO_SVG = '<svg width="838.362" height="141.061" viewBox="40 22.8105 838.362 141.061" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_557_15)"><path d="M434.3 80.2189C439.744 94.1521 446.71 110.254 452.155 124.787H452.662C458.475 110.208 464.427 94.3828 470.517 80.2189H482.42L445.833 163.173H434.576L446.987 135.675L422.396 80.2189H434.3ZM367.409 78.4212C382.495 78.4215 392.6 88.4334 394.399 102.09V113.485H355.136V113.531C351.214 113.531 348.539 114.269 348.539 117.96C348.539 124.926 356.751 132.263 368.655 132.263C380.557 132.263 388.032 127.464 391.815 123.036H392.091L391.954 132.909C388.678 136.461 380.557 142.136 368.146 142.136C349.923 142.136 336.866 129.356 336.866 110.348C336.866 91.3399 349.923 78.4212 367.409 78.4212ZM205.507 69.2004H183.798V140.389H172.633V69.2004H146.059V59.3271H205.507V69.2004ZM415.797 140.389H405.047V59.3271H415.797V140.389ZM225.346 140.383H214.596V80.2218H225.346V140.383ZM306.029 78.7456C319.592 78.7458 327.436 88.3884 327.436 104.951L327.298 104.905V140.383H316.548V107.95C316.548 92.3561 310.966 87.8347 303.26 87.8345C296.063 87.8345 289.096 94.4319 289.096 109.61V140.383H278.347V107.95C278.347 92.3563 272.903 87.8348 265.199 87.8345C258.001 87.8345 251.034 94.4319 251.034 109.61V140.383H240.284V80.2218H248.635L249.65 90.8798C252.187 85.0667 258.278 78.7457 268.012 78.7456C277.746 78.7457 284.206 84.0513 287.02 91.802C289.281 85.6198 295.648 78.7457 306.029 78.7456ZM366.67 87.9712C354.998 87.9714 348.446 96.1843 347.662 108.087C349.323 106.427 352.091 105.181 356.658 105.181H383.879C383.879 95.9537 377.558 87.9714 366.67 87.9712ZM219.947 52.7246C224.238 52.7248 227.56 55.77 227.56 59.6915C227.56 63.6128 224.284 66.7959 219.947 66.7961C215.611 66.796 212.474 63.6129 212.473 59.6915C212.473 55.7699 215.657 52.7247 219.947 52.7246Z" fill="black"/><path d="M117 102.725C117 103.68 116.225 104.455 115.27 104.455H95.8936C95.5204 104.455 95.1574 104.575 94.8585 104.799L76.1772 118.746C75.5102 119.243 75.8624 120.304 76.6948 120.304H87.1058C88.0614 120.304 88.8361 121.079 88.8361 122.034V139.448C88.8361 140.404 88.0614 141.178 87.1058 141.178H66.154C65.1984 141.178 64.4237 140.404 64.4237 139.448V121.169C64.4237 120.624 64.6799 120.112 65.1153 119.785L85.7203 104.321C86.1557 103.994 86.4119 103.482 86.4119 102.937V83.7644C86.4119 82.8088 85.6373 82.0341 84.6817 82.0341H41.7303C40.7747 82.0341 40 81.2595 40 80.3039V61.7303C40 60.7747 40.7747 60 41.7303 60H69.9817C70.537 60 71.0585 60.2665 71.3838 60.7164L86.2807 81.3177C86.606 81.7677 87.1275 82.0341 87.6829 82.0341H115.27C116.225 82.0341 117 82.8088 117 83.7644V102.725Z" fill="black"/><path d="M575.149 135.858H561.101L528.197 102.448H527.817V135.858H516.681V54.8633H544.902C561.734 54.8633 572.618 64.3549 572.618 78.529C572.618 93.3359 559.835 102.448 547.813 102.448H541.611L575.149 135.858ZM561.354 79.2883C561.354 71.9481 556.419 64.608 544.902 64.608H527.817V93.4624H544.902C556.166 93.4624 561.354 87.0081 561.354 79.2883ZM614.291 137.63C596.7 137.63 583.538 124.468 583.538 105.865C583.538 87.6409 596.7 74.0996 614.291 74.0996C631.629 74.0996 644.917 87.6409 644.917 105.865C644.917 124.468 631.502 137.63 614.291 137.63ZM614.291 128.139C626.44 128.139 633.78 118.267 633.78 105.865C633.78 93.4624 626.314 83.5912 614.291 83.5912C602.142 83.5912 594.675 93.4624 594.675 105.865C594.675 118.267 602.142 128.139 614.291 128.139ZM698.645 106.498V75.7448H709.403V135.858H701.05L699.911 124.847C697 130.922 690.292 137.377 679.789 137.377C666.121 137.377 657.388 127.759 657.388 111.18V75.7448H668.146V108.143C668.146 123.709 674.474 128.265 682.446 128.265C690.673 128.265 698.645 121.558 698.645 106.498ZM759.149 75.7448V84.6036H741.052V114.724C741.052 124.215 742.95 128.139 749.025 128.139C752.695 128.139 756.239 126.493 758.011 125.354H758.264V133.707C756.365 135.352 751.683 137.377 745.861 137.377C730.295 137.377 730.295 122.95 730.295 118.52V84.6036H719.791V75.7448H730.295V64.1018L740.799 54.8633H741.052V75.7448H759.149ZM825.638 109.029H786.406C782.483 109.029 779.825 109.788 779.825 113.458C779.825 120.419 788.052 127.759 799.948 127.759C811.97 127.759 819.31 122.95 823.107 118.52H823.36L823.234 128.391C819.943 131.935 811.844 137.63 799.442 137.63C781.218 137.63 768.182 124.847 768.182 105.865C768.182 87.6409 781.218 73.973 798.682 73.973C813.742 73.973 823.866 83.9708 825.638 97.6387V109.029ZM778.94 103.587C780.584 101.942 783.369 100.676 787.925 100.676H815.134C815.134 91.4376 808.807 83.4646 797.923 83.4646C786.28 83.4646 779.699 91.6907 778.94 103.587ZM866.037 74.3527C869.581 74.3527 873.124 75.4917 874.643 76.3776V85.7426C872.871 84.9833 869.202 83.7177 865.531 83.7177C857.559 83.7177 849.712 91.0579 849.712 106.244V135.858H838.955V75.7448H847.307L848.573 87.7675C851.357 80.6804 856.672 74.3527 866.037 74.3527Z" fill="black"/></g><defs><clipPath id="clip0_557_15"><rect width="838.362" height="141.061" fill="white" transform="translate(40 22.8105)"/></clipPath></defs></svg>';
   var LOGO_MAX_CHARS = 80000;
   function quoteLogoSrc(logo) {
     if (!logo || logo.kind === 'none') return '';
     if (logo.kind === 'badge') return BADGES[logo.tier] || '';
+    if (logo.kind === 'router') return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ROUTER_LOGO_SVG);
     if (logo.kind === 'timely') { var el = document.querySelector('.brand-logo.logo-light img'); return el ? el.src : ''; }
     return /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(logo.src || '') ? logo.src : '';
   }
@@ -1782,7 +1811,14 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       if (q.type === 'post') {
         var pi = postInfo(q);
         notes.push('청구할인율 : ' + billRateLabel(q) + (pi.rate ? ' (매월 실제 이용금액에 적용합니다. 별도 서비스비에는 적용하지 않습니다.)' : ''));
-        if (pi.rate) notes.push('월 예상 청구액 : ' + wonFull(pi.monthlyBill) + ' (월 예상 이용금액 ' + wonFull(pi.monthly) + ' − 청구할인 ' + wonFull(pi.monthlyDiscount) + ', VAT 별도)');
+        if (pi.legacy) { if (pi.rate) notes.push('월 예상 청구액 : ' + wonFull(pi.monthlyBill) + ' (월 예상 이용금액 ' + wonFull(pi.monthly) + ' − 청구할인 ' + wonFull(pi.monthlyDiscount) + ', VAT 별도)'); }
+        else {
+          notes.push('청구액 산식 : ' + billFormula(q).replace('청구액 = ', '').replace(' (VAT 별도)', '') + ' + 부가가치세');
+          if (pi.estimate) notes.push('월 예상 청구액 : ' + wonFull(pi.monthlyBill) + ' (USD ' + plainNum(pi.usd) + ' × ' + plainNum(pi.fx) + '원 = ' + wonFull(pi.monthly) + (pi.rate ? ' − 청구할인 ' + wonFull(pi.monthlyDiscount) : '') + ', VAT 별도). 추산이며 실제 청구액은 실제 이용량과 청구 환율에 따라 달라집니다.',
+            '추산 환율 : ' + plainNum(pi.fx) + '원/USD (' + hx(q.fx.date) + ', ' + hx(q.fx.source) + '). 추산용이며 고정환율 또는 사용량 보장이 아닙니다.');
+          var fb = FX_BASES.indexOf(q.terms.fxBasis) > 0 ? q.terms.fxBasis : '';
+          if (fb) notes.push('청구 환율 기준 : ' + hx(fb));
+        }
         notes.push('청구 주기 : ' + hx(pi.cycle) + (pi.cycle === '별도 합의' ? '' : ' (이용한 기간이 끝난 뒤 실제 이용금액 기준으로 청구합니다.)'));
       } else if (/^\d+$/.test(q.discount)) notes.push(q.type === 'poc' ? '선납 공급가액 할인율 : ' + q.discount + '% (별도 서비스비에는 적용하지 않습니다.)' : '사용단가 할인율 : ' + q.discount + '% (실제 적격 사용료 정산 때 적용하며 견적금액에서 빼지 않습니다.)');
       termsFor(q.type).forEach(function (t) {
@@ -1791,7 +1827,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         if (t[0] === 'freeKind' || t[0] === 'freeExpire') { if (!String(q.terms.freeAmount || '').trim()) return; }
         notes.push(hx(t[1].replace(' (원 상당)', '')) + ' : ' + (t[2] === 'won' ? wonFull(num(v) || 0) + ' 상당' : hx(v)));
       });
-      if (q.fx.on) notes.push('참고 환율 : ' + hx(q.fx.rate) + '원/USD (' + hx(q.fx.date) + ', ' + hx(q.fx.source) + '). 추정용이며 고정환율 또는 사용량 보장이 아닙니다.');
+      if (q.fx.on && q.type !== 'post') notes.push('참고 환율 : ' + hx(q.fx.rate) + '원/USD (' + hx(q.fx.date) + ', ' + hx(q.fx.source) + '). 추정용이며 고정환율 또는 사용량 보장이 아닙니다.');
     } else {
       notes.push('가격 근거 : ' + hx(s.basis), '계산 순서 : 항목 금액 원 단위 반올림 → 할인금액 차감 → 절사 → VAT 계산. 기간 계산은 기간형 계산에서만 적용.');
       if (c.discount || c.cut) notes.push('할인 ' + wonFull(c.discount) + ' / 절사 ' + wonFull(c.cut));
@@ -1802,8 +1838,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     if (q.type === 'post') {
       var bp = postInfo(q);
       bill = '<tr><th>과금 방식</th><td>후불 · ' + (bp.cycle === '별도 합의' ? '청구 주기 별도 합의' : hx(bp.cycle) + ' 청구') + '</td><th>청구할인율</th><td class="hl">' + hx(billRateLabel(q)) + '</td></tr>' +
-        '<tr><th>월 예상 이용</th><td>' + wonFull(bp.monthly) + ' (VAT 별도)</td><th>월 예상 청구</th><td>' + wonFull(bp.monthlyBill) + ' (VAT 별도)</td></tr>';
-      billSum = '<div class="strong">청구할인율 : ' + hx(billRateLabel(q)) + '</div>';
+        (bp.estimate ? '<tr><th>월 예상 이용</th><td>' + (bp.legacy ? wonFull(bp.monthly) + ' (VAT 별도)' : 'USD ' + plainNum(bp.usd) + ' (약 ' + wonFull(bp.monthly) + ')') + '</td><th>월 예상 청구</th><td>' + wonFull(bp.monthlyBill) + ' (VAT 별도)</td></tr>'
+          : '<tr><th>이용 집계</th><td>달러(USD) · 실사용량 기준</td><th>청구 통화</th><td>원화(KRW) · 청구 환율 적용</td></tr>');
+      billSum = '<div class="strong">청구할인율 : ' + hx(billRateLabel(q)) + '</div>' + (bp.legacy ? '' : '<div>' + hx(billFormula(q)) + '</div>');
     }
     return '<div class="qhead"><div class="qlogo">' + (logo ? '<img alt="" src="' + hx(logo) + '">' : '') + '</div><div class="qsup"><b>' + dash(s.supplier) + '</b><div>사업자등록번호 : ' + dash(s.bizno) + '</div><div>주소 : ' + dash(s.address) + '</div><div>TEL : ' + dash(s.phone) + '</div></div></div>' +
       '<h1>견 적 서</h1>' +
@@ -1817,7 +1854,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<tr><th>이용기간</th><td colspan="3">' + dash(q.start) + ' ~ ' + dash(q.end) + '</td></tr>' + bill + '</tbody></table>' +
       '<h2>1. 견적 세부내용</h2>' +
       '<table class="qitems"><thead><tr><th style="width:6%">품번</th><th style="width:27%">품명</th><th style="width:9%">수량</th><th style="width:8%">단위</th><th style="width:17%">단가 (원)</th><th style="width:18%">금액 (원)</th><th style="width:15%">비고</th></tr></thead><tbody>' +
-      c.rows.map(function (r, i) { return '<tr><td class="c">' + (i + 1) + '</td><td>' + dash(r.name) + '</td><td class="r">' + plainNum(r.qty) + '</td><td class="c">' + hx(r.unit) + '</td><td class="r">' + plainNum(r.price) + '</td><td class="r">' + plainNum(r.amount) + '</td><td>' + hx(r.note || '') + '</td></tr>'; }).join('') +
+      c.rows.map(function (r, i) { return '<tr><td class="c">' + (i + 1) + '</td><td>' + dash(r.name) + '</td><td class="r">' + (r.qtyText || plainNum(r.qty)) + '</td><td class="c">' + hx(r.unit) + '</td><td class="r">' + (r.priceText || plainNum(r.price)) + '</td><td class="r">' + (r.amountText || plainNum(r.amount)) + '</td><td>' + hx(r.note || '') + '</td></tr>'; }).join('') +
       '</tbody></table><div class="qlines">' + c.lines.map(line).join('') + '</div>' +
       '<div class="qnotes"><b>기타사항</b>' + notes.map(function (n) { return '<div>▷ ' + n + '</div>'; }).join('') + '</div>' +
       '<h2>2. 견적 금액</h2><div class="qsum">' + billSum + c.lines.map(function (l, i, arr) { return '<div' + (i === arr.length - 1 ? ' class="strong"' : '') + '>' + hx(l[0]) + ' : ' + (l[1] < 0 ? '−' : '') + wonFull(Math.abs(l[1])) + '</div>'; }).join('') +
@@ -1865,7 +1902,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
   function QuoteBuilder(props) {
     var init = props.init;
-    var s = useState(init.quote), q = s[0], setQ = s[1];
+    // 달러 입력을 넣기 전에 저장한 후불 초안은 원화 예상 금액을 버리고 새 형식으로 연다.
+    var s = useState(function () { return init.quote.type === 'post' && init.quote.usd === undefined ? Object.assign({}, init.quote, { usd: '' }) : init.quote; }), q = s[0], setQ = s[1];
     var st = useState(1), step = st[0], setStep = st[1];
     var meta = useState({ id: init.id || null, rev: init.rev || 0, issues: init.issues || [], createdAt: init.createdAt || null }), m = meta[0], setM = meta[1];
     var e1 = useState({}), errs1 = e1[0], setErrs1 = e1[1];
@@ -1886,6 +1924,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       if (v === 'post') {   // 예전에 저장한 견적에는 후불 항목이 없다
         if (n.months == null) n.months = '12';
         if (n.billDiscount == null) n.billDiscount = '';
+        if (n.usd == null) n.usd = '';
+        if (!n.fx.on) n.fx = Object.assign({}, n.fx, { rate: '' });   // 추산 환율은 기본값 없이 직접 넣게 한다
         if (BILL_CYCLES.indexOf(n.billCycle) < 0) n.billCycle = BILL_CYCLES[0];
         if (isYmd(n.start) && isMonths(n.months)) n.end = addDays(addMonths(n.start, num(n.months)), -1);
       }
@@ -1924,6 +1964,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var body, post = q.type === 'post', pinfo = postInfo(q);
     // 후불 칸의 오류 문구는 값을 고치면 바로 지운다
     var monthsErr = errs1.months && !isMonths(q.months) ? errs1.months : null, rateErr = errs1.billDiscount && !isRate(q.billDiscount) ? errs1.billDiscount : null;
+    var usdErr = errs1.usd && !pinfo.usdBlank && !pinfo.usdOk ? errs1.usd : null, fxErr = errs1.fx && pinfo.usdOk && !pinfo.fxOk ? errs1.fx : null;
     if (step === 1) {
       body = h(F, null,
         h('div', { className: 'stack-s' }, P('head-sm-bold', '기본 정보를 입력해 주세요'), P('body-md-regular muted', '고객명, 금액, 기간을 입력한 뒤 다음을 눌러 주세요.')),
@@ -1932,16 +1973,21 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         fld('고객 담당자', h(Input, { id: 'q-contact', value: q.customer.contact, onValue: setIn('customer', 'contact'), maxLength: 2000 })),
         fld('고객 이메일', h(Input, { id: 'q-email', type: 'email', value: q.customer.email, onValue: setIn('customer', 'email') })),
         fld('고객 담당자 전화번호', h(Input, { id: 'q-phone', type: 'tel', value: q.customer.phone, onValue: setIn('customer', 'phone') })),
-        q.type === 'ai' ? null : fld(q.type === 'poc' ? '선납 이용금액 (VAT 별도)' : post ? '월 예상 이용금액 (VAT 별도)' : '예상 이용금액 (VAT 별도)', h(QWon, { id: 'q-amount', value: q.amount, onValue: set('amount'), error: !!errs1.amount }),
-          { required: true, error: errs1.amount, help: post ? '후불은 매월 실제 이용한 만큼 청구해요. 견적서에는 예상 금액으로 적어요.' : null }),
+        q.type === 'ai' || post ? null : fld(q.type === 'poc' ? '선납 이용금액 (VAT 별도)' : '예상 이용금액 (VAT 별도)', h(QWon, { id: 'q-amount', value: q.amount, onValue: set('amount'), error: !!errs1.amount }), { required: true, error: errs1.amount }),
         post ? h(F, null,
+          h('div', { className: 'form-grid' },
+            fld('월 예상 이용금액 (USD, 선택)', h(QDec, { id: 'q-usd', value: q.usd, onValue: set('usd'), error: !!usdErr, placeholder: '예: 3000' }), { error: usdErr, help: '이용금액은 달러로 집계해요. 모르면 비워 두세요. 금액 없이 청구 조건만 적은 견적서가 돼요.' }),
+            fld('추산 환율 (원 / USD)', h(QDec, { id: 'q-fx-rate', value: q.fx.rate, onValue: setIn('fx', 'rate'), error: !!fxErr, placeholder: '예: 1400' }), { required: pinfo.usdOk, error: fxErr, help: '달러 금액을 원화로 추산할 때만 써요. 실제 청구에는 청구 환율 기준의 환율을 적용해요.' })),
+          fld('청구 환율 기준', h(QSel, { id: 'q-fxbasis', label: '청구 환율 기준', options: FX_BASES, value: FX_BASES.indexOf(q.terms.fxBasis) >= 0 ? q.terms.fxBasis : FX_BASES[0], onValue: setIn('terms', 'fxBasis') }), { help: '원화로 청구할 때 어느 날짜의 환율을 쓸지예요.' }),
           h('div', { className: 'form-grid' },
             fld('예상 이용 개월 수', h(Input, { id: 'q-months', inputMode: 'numeric', value: q.months, onValue: setPostSpan('months'), error: !!monthsErr, maxLength: 3 }), { required: true, error: monthsErr }),
             fld('청구 주기', h(QSel, { id: 'q-cycle', label: '청구 주기', options: BILL_CYCLES, value: pinfo.cycle, onValue: set('billCycle') }))),
           fld('청구할인율 (%)', h(QDec, { id: 'q-billdisc', value: q.billDiscount, onValue: set('billDiscount'), error: !!rateErr, placeholder: '예: 10' }),
             { required: true, error: rateErr, help: '매월 청구하는 이용금액에 적용하는 할인율이에요. 할인이 없으면 0을 넣어 주세요.' }),
           h(Notice, { kind: pinfo.entered ? (pinfo.rate ? 'ok' : '') : 'warn', title: '청구할인율 ' + billRateLabel(q) },
-            pinfo.entered ? '월 예상 이용금액 ' + wonFull(pinfo.monthly) + (pinfo.rate ? ' − 청구할인 ' + wonFull(pinfo.monthlyDiscount) : '') + ' = 월 예상 청구액 ' + wonFull(pinfo.monthlyBill) + ' (VAT 별도)' : '청구할인율을 입력하면 월 예상 청구액을 계산해 보여 드려요.')) : null,
+            !pinfo.entered ? '청구할인율을 입력해 주세요. 할인이 없으면 0을 넣어 주세요.'
+              : pinfo.estimate ? 'USD ' + plainNum(pinfo.usd) + ' × ' + plainNum(pinfo.fx) + '원 = 월 ' + wonFull(pinfo.monthly) + (pinfo.rate ? ' − 청구할인 ' + wonFull(pinfo.monthlyDiscount) : '') + ' = 월 예상 청구액 ' + wonFull(pinfo.monthlyBill) + ' (VAT 별도, 추산)'
+              : '예상 금액 없이 청구 조건만 적어요. ' + billFormula(q))) : null,
         h('div', { className: 'form-grid' },
           fld('이용 시작일', h(QDate, { id: 'q-start', value: q.start, onValue: post ? setPostSpan('start') : set('start') }), { required: true, error: errs1.start }),
           fld('이용 종료일', h(QDate, { id: 'q-end', value: q.end, onValue: set('end') }), { required: true, error: errs1.end })));
@@ -1989,29 +2035,30 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
             : h(F, null,
               post ? P('body-sm-regular muted', '청구할인율은 1단계 기본 정보에서 고쳐요. 지금 값: ' + billRateLabel(q))
                 : fld(q.type === 'poc' ? '선납 공급가액 할인율 (%)' : '사용단가 할인율 (%)', h(QSel, { id: 'q-discount', label: '할인율', options: QDISCOUNTS[q.type], value: q.discount, onValue: set('discount') })),
-              h(QCheck, { label: '참고 환율을 견적서에 표시', value: q.fx.on, onValue: setIn('fx', 'on') }),
-              q.fx.on ? h(F, null,
-                fld('참고 환율 (원 / USD)', h(QDec, { id: 'q-fx-rate', value: q.fx.rate, onValue: setIn('fx', 'rate') })),
-                fld('환율 기준일', h(QDate, { id: 'q-fx-date', value: q.fx.date, onValue: setIn('fx', 'date') })),
-                fld('환율 출처', h(Input, { id: 'q-fx-src', value: q.fx.source, onValue: setIn('fx', 'source'), maxLength: 2000 }))) : null,
+              post ? null : h(QCheck, { label: '참고 환율을 견적서에 표시', value: q.fx.on, onValue: setIn('fx', 'on') }),
+              (post ? pinfo.usdOk : q.fx.on) ? h(F, null,
+                post ? null : fld('참고 환율 (원 / USD)', h(QDec, { id: 'q-fx-rate', value: q.fx.rate, onValue: setIn('fx', 'rate') })),
+                fld(post ? '추산 환율 기준일' : '환율 기준일', h(QDate, { id: 'q-fx-date', value: q.fx.date, onValue: setIn('fx', 'date') })),
+                fld(post ? '추산 환율 출처' : '환율 출처', h(Input, { id: 'q-fx-src', value: q.fx.source, onValue: setIn('fx', 'source'), maxLength: 2000 }))) : null,
               termsFor(q.type).map(termField)))));
     } else {
       body = h(F, null,
         h('div', { className: 'stack-s' }, P('head-sm-bold', '견적서를 확인해 주세요'), P('body-md-regular muted', '내용을 확인한 뒤 초안으로 저장하거나 발행본으로 저장하세요.')),
         h('div', { className: 'box tight stack-s' }, P('body-md-bold', (q.customer.name.trim() || '고객명') + ' · ' + QTYPES[q.type]), P('body-md-regular muted num', q.start + ' ~ ' + q.end),
-          post ? P('body-md-bold', '청구할인율 ' + billRateLabel(q) + ' · 월 예상 청구액 ' + wonFull(pinfo.monthlyBill) + ' (VAT 별도)') : null,
+          post ? P('body-md-bold', '청구할인율 ' + billRateLabel(q) + ' · ' + (pinfo.estimate ? '월 예상 청구액 ' + wonFull(pinfo.monthlyBill) + ' (VAT 별도)' : '실사용 청구 (달러 집계 · 원화 청구)')) : null,
           h('div', { className: 'row' }, h(T.Button, { type: 'button', size: 'small', variant: 'grayScaleOutline', onClick: function () { setStep(1); } }, '기본 정보 수정'), h(T.Button, { type: 'button', size: 'small', variant: 'grayScaleOutline', onClick: function () { setStep(2); } }, '추가 옵션 수정'))),
         errors.length ? h(Notice, { kind: 'warn', title: '입력 확인 필요' }, h('ul', { className: 'tier-list' }, errors.map(function (x) { return h('li', { key: x }, x); }))) : null,
         m.issues.length ? P('body-sm-regular muted', '발행본 ' + m.issues.length + '건 · 최근 ' + m.issues[m.issues.length - 1].number) : null);
     }
     var steps = ['기본 정보', '추가 옵션', '견적 확인'];
-    var totalLabel = post ? '예상 청구 총액' : '총 견적금액';
-    var postItems = post ? [['청구할인율', billRateLabel(q)], ['월 예상 청구액', wonFull(pinfo.monthlyBill) + ' (VAT 별도)']] : [];
+    var totalLabel = post ? (calc.open ? '청구 금액' : '예상 청구 총액') : '총 견적금액';
+    var totalText = calc.open ? quoteTotalText(q, calc.total) : wonFull(calc.total) + ' (VAT 포함)';
+    var postItems = post ? [['청구할인율', billRateLabel(q)], pinfo.estimate ? ['월 예상 청구액', wonFull(pinfo.monthlyBill) + ' (VAT 별도)'] : ['청구 방식', '달러 집계 · 원화 청구']] : [];
     return h('div', { className: 'wrap section stack', style: { gap: 20, maxWidth: 1280 } },
-      draftAsk.open ? h(ConfirmModal, { title: '초안으로 저장할까요?', subTitle: q.number, items: [['고객명', q.customer.name.trim()], ['유형', QTYPES[q.type]]].concat(postItems, [[totalLabel, wonFull(calc.total) + ' (VAT 포함)']]),
+      draftAsk.open ? h(ConfirmModal, { title: '초안으로 저장할까요?', subTitle: q.number, items: [['고객명', q.customer.name.trim()], ['유형', QTYPES[q.type]]].concat(postItems, [[totalLabel, totalText]]),
         note: '초안은 나중에 다시 열어 고칠 수 있어요.', confirmLabel: '저장하기', busy: draftAsk.busy, onCancel: draftAsk.hide,
         onConfirm: function () { draftAsk.run(async function () { try { var r = await persist(false); setMsg({ kind: 'ok', text: '초안을 저장했어요. 수정 버전 ' + r.body.rev }); } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); } }); } }) : null,
-      issueAsk.open ? h(ConfirmModal, { title: '발행본으로 저장할까요?', subTitle: q.customer.name.trim() + ' · ' + QTYPES[q.type], items: postItems.concat([[totalLabel, wonFull(calc.total) + ' (VAT 포함)'], ['이용기간', q.start + ' ~ ' + q.end], ['견적 유효일', q.validUntil]]),
+      issueAsk.open ? h(ConfirmModal, { title: '발행본으로 저장할까요?', subTitle: q.customer.name.trim() + ' · ' + QTYPES[q.type], items: postItems.concat([[totalLabel, totalText], ['이용기간', q.start + ' ~ ' + q.end], ['견적 유효일', q.validUntil]]),
         note: '발행본은 새 견적번호로 저장되고 고칠 수 없어요. 고객사에 보내는 일은 따로 하셔야 해요.', confirmLabel: '발행본 저장', busy: issueAsk.busy, onCancel: issueAsk.hide,
         onConfirm: function () { issueAsk.run(async function () { try { var r = await persist(true); props.onIssued(Object.assign({ id: r.id }, r.body), r.issue); } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); } }); } }) : null,
       settingsOpen ? h(QuoteSettings, { uid: props.uid, tier: props.tier, q: q, onChange: function (sv) { set('settings')(sv); }, onClose: function () { setSettingsOpen(false); } }) : null,
@@ -2026,7 +2073,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
           msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
           h('div', { className: 'box tight stack' },
             post ? h('div', { className: 'between' }, P('body-md-medium muted', '청구할인율'), h('p', { className: 'body-lg-bold num', id: 'q-billrate' }, billRateLabel(q))) : null,
-            h('div', { className: 'between' }, P('body-md-medium muted', totalLabel + ' (VAT 포함)'), h('p', { className: 'head-sm-bold num', id: 'q-total' }, wonFull(calc.total))),
+            h('div', { className: 'between' }, P('body-md-medium muted', totalLabel + (calc.open && !calc.total ? '' : ' (VAT 포함)')), h('p', { className: 'head-sm-bold num', id: 'q-total' }, quoteTotalText(q, calc.total))),
             h('div', { className: 'row' },
               step > 1 ? h(T.Button, { type: 'button', variant: 'grayScaleOutline', onClick: function () { setStep(step - 1); } }, '이전') : null,
               step === 1 ? h(T.Button, { type: 'button', variant: 'primaryFilled', onClick: function () { goStep(2); } }, '다음 · 추가 옵션') : null,
@@ -2042,7 +2089,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     function set(k) { return function (v) { var n = Object.assign({}, sv); n[k] = v; props.onChange(n); }; }
     function fld(label, node, help) { return h(Field, { label: label, help: help }, node); }
     var lm = useState(null), logoMsg = lm[0], setLogoMsg = lm[1];
-    var logo = sv.logo || { kind: 'none' }, LOGO_KINDS = { none: '없음', badge: '공식 파트너 배지', timely: '타임리 AI 로고', custom: '직접 올리기' };
+    var logo = sv.logo || { kind: 'none' }, LOGO_KINDS = { none: '없음', badge: '공식 파트너 배지', timely: '타임리 AI 로고', router: 'Timely Router 로고', custom: '직접 올리기' };
     function setLogoKind(label) { var k = Object.keys(LOGO_KINDS).filter(function (x) { return LOGO_KINDS[x] === label; })[0]; setLogoMsg(null); set('logo')(k === 'badge' ? { kind: 'badge', tier: props.tier || 'Registered' } : k === 'custom' ? { kind: 'custom', src: logo.src || '' } : { kind: k }); }
     async function onLogoFile(ev) {
       var file = ev.target.files && ev.target.files[0]; ev.target.value = '';
@@ -2120,7 +2167,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
           return h('tr', { key: d.id }, h(T.TD, null, h('span', { className: 'body-md-bold' }, d.customerName || '-')), h(T.TD, null, h('span', { className: 'num' }, d.number)), h(T.TD, null, quoteTypeLabel(d.type, d.quote)),
             h(T.TD, null, h(T.Badge, { theme: d.status === 'issued' ? 'green' : 'gray' }, d.status === 'issued' ? '발행본 저장' : '작성 중')),
             h(T.TD, null, h('span', { className: 'num' }, shortDate(d.createdAt))), h(T.TD, null, h('span', { className: 'num' }, shortDate(d.updatedAt))),
-            h(T.TD, null, h('span', { className: 'num' }, wonFull(d.total || 0))), h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setOpen(d.id); } }, '열기')));
+            h(T.TD, null, h('span', { className: 'num' }, quoteTotalText(d.quote, d.total))), h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setOpen(d.id); } }, '열기')));
         }) }),
       cur ? h(T.Modal, { open: true, title: (cur.customerName || '고객명 없음') + ' · ' + cur.number, subTitle: '수정 버전 ' + cur.rev + ' / ' + String(cur.updatedAt).slice(0, 16).replace('T', ' '), size: 'md', headerClose: true, onClose: function () { setOpen(null); } },
         h('div', { className: 'stack' },
