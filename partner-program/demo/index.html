@@ -238,7 +238,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
 
   /* ───────── 플랫폼 연결: db(공유 저장소)·user(보는 사람) ───────── */
-  var platform = { ready: false, db: null, user: null, uid: null, canEdit: false, listeners: [] };
+  var platform = { ready: false, db: null, user: null, uid: null, canEdit: false, isOwner: false, listeners: [] };
   function usePlatform() {
     var s = useState(platform.ready ? 1 : 0), set = s[1];
     useEffect(function () {
@@ -258,6 +258,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         if (platform.user) {
           platform.uid = await platform.user.id();
           platform.canEdit = await platform.user.canEdit();
+          platform.isOwner = platform.user.isOwner ? await platform.user.isOwner() : false;
         }
       }
     } catch (e) {}
@@ -478,6 +479,10 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     if (FREE_MAIL.indexOf(email.split('@')[1]) >= 0) return '개인 메일로는 가입할 수 없어요. 회사 도메인 이메일을 입력해 주세요.';
     return null;
   }
+  // 타임리 직원: 회사 이메일이 @timely.kr 로 끝나면 직원 계정으로 본다(가입할 때 인증한 그 이메일).
+  // 화면을 나누는 기준일 뿐이다. 관리자 권한은 그대로 페이지 편집 권한이 정한다.
+  var STAFF_DOMAIN = 'timely.kr', STAFF_COMPANY = '타임리';
+  function isStaffEmail(email) { return /^[^@\s]+@timely\.kr$/.test(String(email || '').trim().toLowerCase()); }
   function pwError(pw) {
     if (!pw || pw.length < 8) return '비밀번호는 8자 이상이어야 해요.';
     if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw) || !/[^A-Za-z0-9]/.test(pw)) return '영문, 숫자, 특수문자를 모두 넣어 주세요.';
@@ -522,7 +527,15 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     }, []);
     var acc = useDoc(p.uid ? 'accounts/' + p.uid : null);
     var loggedIn = !!(acc.data && session.email && acc.data.email === session.email);
-    return { ready: p.ready && !acc.loading, account: acc.data, user: loggedIn ? acc.data : null };
+    return { ready: p.ready && !acc.loading, account: acc.data, user: loggedIn ? acc.data : null, staff: loggedIn && isStaffEmail(acc.data.email) };
+  }
+  // 관리자: 페이지 소유자(최고 관리자)와, 관리자가 승격한 직원.
+  // 이 데모는 저장소 권한을 페이지 공유 수준이 정하므로, 승격한 직원도 편집 권한(canEdit)이 있어야 관리자 데이터를 읽고 쓴다.
+  function useAdminAccess() {
+    var p = usePlatform(), auth = useAuth();
+    var role = useDoc(p.uid && auth.staff ? 'partners/' + p.uid + '/roles/admin' : null);
+    var promoted = !!(auth.staff && role.data && role.data.active);
+    return { ready: p.ready && auth.ready && !role.loading, owner: p.isOwner, promoted: promoted, canEdit: p.canEdit, admin: p.isOwner || (promoted && p.canEdit) };
   }
   var afterLogin = 'portal';
 
@@ -540,7 +553,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     if (!auth.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
     if (!p.db || !p.uid) return h('div', { className: 'wrap section stack' }, PageHead(props.title), h(Unavailable));
     if (auth.user) return props.children(auth.user);
-    return h(AuthShell, { title: props.title + '은(는) 로그인 후 쓸 수 있어요', desc: '파트너 계정으로 로그인해 주세요. 계정이 없으면 회사 이메일로 가입할 수 있어요.' },
+    return h(AuthShell, { title: props.title + '은(는) 로그인 후 쓸 수 있어요', desc: '회사 이메일 계정으로 로그인해 주세요. 계정이 없으면 회사 이메일로 가입할 수 있어요. 타임리 직원은 @' + STAFF_DOMAIN + ' 메일로 가입해 주세요.' },
       h('div', { className: 'stack-s' },
         h(T.Button, { variant: 'primaryFilled', className: 'w-full', onClick: function () { afterLogin = props.next; props.go('login'); } }, '로그인'),
         h(T.Button, { variant: 'grayScaleOutline', className: 'w-full', onClick: function () { afterLogin = props.next; props.go('signup'); } }, '회원가입')));
@@ -578,7 +591,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       props.onVerified(sent.email);
     }
     return h('div', { className: 'stack' },
-      h(Field, { label: '회사 이메일', required: true, help: '개인 메일(gmail, naver 등)은 쓸 수 없어요.' },
+      h(Field, { label: '회사 이메일', required: true, help: '개인 메일(gmail, naver 등)은 쓸 수 없어요.' + (props.staffHint ? ' 타임리 직원은 @' + STAFF_DOMAIN + ' 메일로 가입하면 직원 계정이 돼요.' : '') },
         h('div', { className: 'row', style: { flexWrap: 'nowrap' } },
           h('div', { style: { flex: 1, minWidth: 0 } }, h(Input, { id: 'a-email', type: 'email', value: email, onValue: function (v) { setEmail(v); if (sent && v.trim().toLowerCase() !== sent.email) { setSent(null); setMsg(null); } }, placeholder: 'name@company.co.kr', autoComplete: 'email' })),
           h(T.Button, { type: 'button', variant: sent ? 'grayScaleOutline' : 'primaryFilled', disabled: sent && resendLeft > 0, onClick: send },
@@ -596,11 +609,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function Signup(props) {
     var p = usePlatform(), auth = useAuth();
     var v = useState(null), verified = v[0], setVerified = v[1];
-    var s = useState({ name: '', phone: '', company: '', pw: '', pw2: '', terms: false, privacy: false }), f = s[0], setF = s[1];
+    var s = useState({ name: '', phone: '', company: '', team: '', pw: '', pw2: '', terms: false, privacy: false }), f = s[0], setF = s[1];
     var e = useState({}), errs = e[0], setErrs = e[1];
     var m = useState(null), msg = m[0], setMsg = m[1];
     var d = useState(false), done = d[0], setDone = d[1];
     var ask = useAsk();
+    var staff = isStaffEmail(verified);   // @timely.kr 로 인증하면 직원 계정으로 가입한다
     function set(k) { return function (x) { var n = Object.assign({}, f); n[k] = x; setF(n); }; }
     if (!auth.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
     if (!p.db || !p.uid) return h('div', { className: 'wrap section stack' }, PageHead('회원가입'), h(Unavailable));
@@ -612,7 +626,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       var next = {};
       if (!f.name.trim()) next.name = '이름을 입력해 주세요.';
       if (!phoneOk(f.phone)) next.phone = '휴대폰 번호를 확인해 주세요.';
-      if (!f.company.trim()) next.company = '회사명을 입력해 주세요.';
+      if (!staff && !f.company.trim()) next.company = '회사명을 입력해 주세요.';
       var pe = pwError(f.pw); if (pe) next.pw = pe;
       if (f.pw !== f.pw2) next.pw2 = '비밀번호가 서로 달라요.';
       if (!f.terms || !f.privacy) next.agree = '필수 동의 항목에 동의해 주세요.';
@@ -623,20 +637,24 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     async function doSave() {
       try {
         var salt = randomSalt(), now = new Date().toISOString();
-        await p.db.doc('accounts/' + p.uid).set({ email: verified, name: f.name.trim(), phone: normPhone(f.phone), company: f.company.trim(),
-          salt: salt, pwHash: await hashPw(f.pw, salt), verifiedAt: now, createdAt: now, failCount: 0, lockedUntil: null, agreedAt: now });
+        var acc = { email: verified, name: f.name.trim(), phone: normPhone(f.phone), company: staff ? STAFF_COMPANY : f.company.trim(),
+          salt: salt, pwHash: await hashPw(f.pw, salt), verifiedAt: now, createdAt: now, failCount: 0, lockedUntil: null, agreedAt: now };
+        if (staff) { acc.staff = true; acc.team = f.team.trim(); }
+        await p.db.doc('accounts/' + p.uid).set(acc);
         setSession(verified);
         setDone(true);
       } catch (err) { setMsg(errText(err)); }
     }
-    var title = '회원가입', desc = '회사 이메일 인증 후 가입할 수 있어요.';
+    var title = '회원가입', desc = '회사 이메일 인증 후 가입할 수 있어요. 파트너사 담당자와 타임리 직원 모두 여기서 가입해요.';
     var body;
-    if (!verified) body = h(EmailVerify, { onVerified: setVerified });
+    if (!verified) body = h(EmailVerify, { staffHint: true, onVerified: setVerified });
     else body = h('form', { className: 'stack', onSubmit: submit, noValidate: true },
-      h(Notice, { kind: 'ok' }, verified + ' 인증을 마쳤어요.'),
+      h(Notice, { kind: 'ok', title: staff ? '타임리 직원 계정으로 가입해요' : null }, verified + ' 인증을 마쳤어요.' + (staff ? ' @' + STAFF_DOMAIN + ' 메일이라 파트너 신청 없이 직원 화면을 쓸 수 있어요.' : '')),
       h(Field, { label: '이름', required: true, error: !!errs.name, help: errs.name }, h(Input, { id: 's-name', value: f.name, onValue: set('name'), autoComplete: 'name', error: !!errs.name })),
       h(Field, { label: '휴대폰 번호', required: true, error: !!errs.phone, help: errs.phone || 'ID를 찾을 때 써요.' }, h(Input, { id: 's-phone', type: 'tel', value: f.phone, onValue: set('phone'), placeholder: '010-0000-0000', autoComplete: 'tel', error: !!errs.phone })),
-      h(Field, { label: '회사명', required: true, error: !!errs.company, help: errs.company }, h(Input, { id: 's-company', value: f.company, onValue: set('company'), autoComplete: 'organization', error: !!errs.company })),
+      staff
+        ? h(Field, { label: '부서·팀', help: '회사명은 ' + STAFF_COMPANY + '로 저장돼요.' }, h(Input, { id: 's-team', value: f.team, onValue: set('team'), placeholder: '예: 전략기획팀', maxLength: 60 }))
+        : h(Field, { label: '회사명', required: true, error: !!errs.company, help: errs.company }, h(Input, { id: 's-company', value: f.company, onValue: set('company'), autoComplete: 'organization', error: !!errs.company })),
       h(Field, { label: '비밀번호', required: true, error: !!errs.pw, help: errs.pw || '영문, 숫자, 특수문자를 모두 넣어 8자 이상' }, h(Input, { id: 's-pw', type: 'password', value: f.pw, onValue: set('pw'), autoComplete: 'new-password', error: !!errs.pw })),
       h(Field, { label: '비밀번호 확인', required: true, error: !!errs.pw2, help: errs.pw2 }, h(Input, { id: 's-pw2', type: 'password', value: f.pw2, onValue: set('pw2'), autoComplete: 'new-password', error: !!errs.pw2 })),
       h('div', { className: 'stack-s' },
@@ -647,9 +665,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       h(T.Button, { variant: 'primaryFilled', type: 'submit', className: 'w-full' }, '가입하기'));
 
     return h(F, null,
-      ask.open ? h(ConfirmModal, { title: '이 정보로 가입할까요?', items: [['회사 이메일 (ID)', verified], ['이름', f.name.trim()], ['휴대폰', f.phone.trim()], ['회사명', f.company.trim()]],
+      ask.open ? h(ConfirmModal, { title: '이 정보로 가입할까요?', items: [['회사 이메일 (ID)', verified], ['이름', f.name.trim()], ['휴대폰', f.phone.trim()], ['회사명', staff ? STAFF_COMPANY + ' (직원 계정)' : f.company.trim()], ['부서·팀', staff ? f.team.trim() : '']],
         note: '가입하면 바로 로그인돼요.', confirmLabel: '가입하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } }) : null,
-      done ? h(T.Modal, { open: true, size: 'sm', title: '가입을 마쳤어요', subTitle: verified + ' 계정으로 로그인했어요.' },
+      done && staff ? h(T.Modal, { open: true, size: 'sm', title: '직원 계정으로 가입했어요', subTitle: verified + ' 계정으로 로그인했어요.' },
+        P('body-md-regular muted', '파트너 신청 없이 직원 화면에서 타임리 명의 견적서를 만들 수 있어요.'),
+        h('div', { slot: 'buttons' }, h(T.Button, { variant: 'primaryFilled', className: 'w-full', onClick: function () { setDone(false); afterLogin = 'portal'; props.go('portal'); } }, '직원 화면으로 가기'))) : null,
+      done && !staff ? h(T.Modal, { open: true, size: 'sm', title: '가입을 마쳤어요', subTitle: verified + ' 계정으로 로그인했어요.' },
         P('body-md-regular muted', afterLogin === 'apply' ? '이어서 파트너 신청서를 작성해 주세요.' : '파트너 신청서를 내면 본사 검토 후 포털을 쓸 수 있어요.'),
         h('div', { slot: 'buttons' }, h(T.Button, { variant: 'primaryFilled', className: 'w-full', onClick: function () { setDone(false); props.go(afterLogin === 'portal' ? 'apply' : afterLogin); } }, '파트너 신청하러 가기'))) : null,
       h(AuthShell, { title: title, desc: desc, footer: [h('span', { key: 'a' }, '이미 계정이 있나요?'), h(F, { key: 'b' }, LinkBtn('로그인', function () { props.go('login'); }))] }, body));
@@ -664,7 +685,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     if (!auth.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
     if (!p.db || !p.uid) return h('div', { className: 'wrap section stack' }, PageHead('로그인'), h(Unavailable));
     if (auth.user) return h(AuthShell, { title: '로그인되어 있어요', desc: auth.user.name + ' · ' + auth.user.email },
-      h(T.Button, { variant: 'primaryFilled', className: 'w-full', onClick: function () { props.go('portal'); } }, '파트너 포털로 가기'));
+      h(T.Button, { variant: 'primaryFilled', className: 'w-full', onClick: function () { props.go('portal'); } }, auth.staff ? '직원 화면으로 가기' : '파트너 포털로 가기'));
     async function submit(ev) {
       ev.preventDefault();
       var addr = email.trim().toLowerCase(), acc = auth.account;
@@ -684,11 +705,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         await p.db.doc('accounts/' + p.uid).update({ failCount: 0, lockedUntil: null, lastLoginAt: new Date().toISOString() });
         setSession(addr);
         var next = afterLogin; afterLogin = 'portal';
-        props.go(next);
+        props.go(isStaffEmail(addr) && next === 'apply' ? 'portal' : next);
       } catch (err) { setMsg(errText(err)); }
       finally { setBusy(false); }
     }
-    return h(AuthShell, { title: '로그인', desc: '파트너 계정(회사 이메일)으로 로그인해 주세요.',
+    return h(AuthShell, { title: '로그인', desc: '가입한 회사 이메일로 로그인해 주세요. 파트너 계정과 타임리 직원 계정 모두 여기서 로그인해요.',
       footer: [h(F, { key: 'a' }, LinkBtn('ID 찾기', function () { props.go('findid'); })), h('span', { key: 'b', 'aria-hidden': 'true' }, '·'),
         h(F, { key: 'c' }, LinkBtn('비밀번호 찾기', function () { props.go('findpw'); })), h('span', { key: 'd', 'aria-hidden': 'true' }, '·'),
         h(F, { key: 'e' }, LinkBtn('회원가입', function () { props.go('signup'); }))] },
@@ -845,7 +866,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
   /* ───────── 상단 바 ───────── */
   function TopBar(props) {
-    var items = [['home', '프로그램 소개', 'secondary'], ['apply', '파트너 신청'], ['portal', '파트너 포털']];
+    var items = props.staff ? [['home', '프로그램 소개', 'secondary'], ['portal', '직원 화면']] : [['home', '프로그램 소개', 'secondary'], ['apply', '파트너 신청'], ['portal', '파트너 포털']];
     if (props.canEdit) items.push(['admin', '관리자']);
     return h('header', { className: 'topbar' },
       h('div', { className: 'wrap' },
@@ -856,7 +877,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         h('nav', { className: 'nav body-md-medium', 'aria-label': '주요 메뉴' }, items.map(function (it) {
           return h('button', { key: it[0], className: 'nav-link ' + (it[2] || ''), 'aria-current': props.view === it[0] ? 'page' : null, onClick: function () { props.go(it[0]); } }, it[1]);
         }).concat(props.user
-          ? [h('span', { key: 'who', className: 'body-sm-medium muted brand-text', style: { padding: '0 6px', whiteSpace: 'nowrap' } }, props.user.name + '님'),
+          ? [props.staff ? h('span', { key: 'staff', id: 'staff-badge', style: { display: 'inline-flex' } }, h(T.Badge, { theme: 'primary' }, '직원')) : null,
+             h('span', { key: 'who', className: 'body-sm-medium muted brand-text', style: { padding: '0 6px', whiteSpace: 'nowrap' } }, props.user.name + '님'),
              h('button', { key: 'out', className: 'nav-link', onClick: props.onLogout }, '로그아웃')]
           : [h('button', { key: 'in', className: 'nav-link', 'aria-current': props.view === 'login' ? 'page' : null, onClick: function () { props.go('login'); } }, '로그인')]))));
   }
@@ -955,13 +977,30 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     size: '', type: '', regions: [], segments: [], products: [], revenue: '', publicExp: '', plan: '',
     agreeTerms: false, agreePrivacy: false
   };
+  var APP_SIZES = ['1~50명', '51~250명', '251~500명', '501~1,000명', '1,001명 이상'];
+  var APP_TYPES = ['영업 파트너 (소개·이관)', '리셀러', '총판(디스트리뷰터)'];
+  var APP_REGIONS = ['전국', '서울·수도권', '강원', '충청', '전라', '경상', '제주', '해외'];
+  var APP_SEGMENTS = ['일반기업', '공공기관', '공기업', '교육기관', '금융기관', '의료기관'];
+  var APP_PRODUCTS = ['Timely AI', 'Timely Router'];
+  var APP_REVENUES = ['10억 원 미만', '10억~100억 원', '100억~1,000억 원', '1,000억 원 이상'];
   var REQUIRED = [
     ['name', '이름'], ['title', '직함'], ['email', '회사 이메일'], ['phone', '연락처'],
     ['company', '회사명'], ['bizno', '사업자등록번호'], ['website', '회사 웹사이트'], ['address', '회사 주소'],
     ['size', '회사 규모'], ['type', '파트너 유형'], ['regions', '주요 영업 지역'], ['segments', '주요 고객군'], ['products', '관심 제품']
   ];
   function Apply(props) {
-    return h(RequireLogin, { title: '파트너 신청', next: 'apply', go: props.go }, function (user) { return h(ApplyForm, { go: props.go, user: user }); });
+    return h(RequireLogin, { title: '파트너 신청', next: 'apply', go: props.go }, function (user) { return h(isStaffEmail(user.email) ? StaffApply : ApplyForm, { go: props.go, user: user }); });
+  }
+  function StaffApply(props) {
+    var p = usePlatform();
+    var mine = useDoc(p.uid ? 'applications/' + p.uid : null);
+    if (mine.loading) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
+    if (mine.data) return h(ApplyForm, props);
+    return h('div', { className: 'wrap section stack', style: { maxWidth: 840 } },
+      PageHead('파트너 신청'),
+      h(Notice, { title: '타임리 직원 계정은 파트너 신청을 하지 않아요' }, h('div', { className: 'stack-s' },
+        '@' + STAFF_DOMAIN + ' 메일로 가입한 계정은 직원으로 인식해요. 직원 화면에서 타임리 명의 견적서를 만들 수 있어요.',
+        h('div', null, h(T.Button, { size: 'small', variant: 'primaryFilled', onClick: function () { props.go('portal'); } }, '직원 화면으로 가기')))));
   }
   function ApplyForm(props) {
     var p = usePlatform();
@@ -1064,12 +1103,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         h('div', { className: 'form-section' },
           P('head-sm-bold', '파트너 프로필'),
           h('div', { className: 'form-grid' },
-            h(Field, { label: '회사 규모', required: true, error: !!errs.size, help: errs.size }, h(T.Dropdown, { options: opts(['1~50명', '51~250명', '251~500명', '501~1,000명', '1,001명 이상']), value: f.size, placeholder: '회사 규모 고르기', onSelect: set('size') })),
-            h(Field, { label: '파트너 유형', required: true, error: !!errs.type, help: errs.type }, h(T.Dropdown, { options: opts(['영업 파트너 (소개·이관)', '리셀러', '총판(디스트리뷰터)']), value: f.type, placeholder: '파트너 유형 고르기', onSelect: set('type') })),
-            h(Field, { label: '주요 영업 지역', required: true, full: true, error: !!errs.regions, help: errs.regions }, h(MultiCheck, { options: ['전국', '서울·수도권', '강원', '충청', '전라', '경상', '제주', '해외'], value: f.regions, onValue: set('regions') })),
-            h(Field, { label: '주요 고객군', required: true, full: true, error: !!errs.segments, help: errs.segments }, h(MultiCheck, { options: ['일반기업', '공공기관', '공기업', '교육기관', '금융기관', '의료기관'], value: f.segments, onValue: set('segments') })),
-            h(Field, { label: '관심 제품', required: true, full: true, error: !!errs.products, help: errs.products }, h(MultiCheck, { options: ['Timely AI', 'Timely Router'], value: f.products, onValue: set('products') })),
-            h(Field, { label: '연 매출 규모' }, h(T.Dropdown, { options: opts(['10억 원 미만', '10억~100억 원', '100억~1,000억 원', '1,000억 원 이상']), value: f.revenue, placeholder: '선택', onSelect: set('revenue') })),
+            h(Field, { label: '회사 규모', required: true, error: !!errs.size, help: errs.size }, h(T.Dropdown, { options: opts(APP_SIZES), value: f.size, placeholder: '회사 규모 고르기', onSelect: set('size') })),
+            h(Field, { label: '파트너 유형', required: true, error: !!errs.type, help: errs.type }, h(T.Dropdown, { options: opts(APP_TYPES), value: f.type, placeholder: '파트너 유형 고르기', onSelect: set('type') })),
+            h(Field, { label: '주요 영업 지역', required: true, full: true, error: !!errs.regions, help: errs.regions }, h(MultiCheck, { options: APP_REGIONS, value: f.regions, onValue: set('regions') })),
+            h(Field, { label: '주요 고객군', required: true, full: true, error: !!errs.segments, help: errs.segments }, h(MultiCheck, { options: APP_SEGMENTS, value: f.segments, onValue: set('segments') })),
+            h(Field, { label: '관심 제품', required: true, full: true, error: !!errs.products, help: errs.products }, h(MultiCheck, { options: APP_PRODUCTS, value: f.products, onValue: set('products') })),
+            h(Field, { label: '연 매출 규모' }, h(T.Dropdown, { options: opts(APP_REVENUES), value: f.revenue, placeholder: '선택', onSelect: set('revenue') })),
             h(Field, { label: '공공 조달 경험' }, h(Radio, { options: ['있음', '없음'], value: f.publicExp, onValue: set('publicExp') })),
             h(Field, { label: '보유 역량과 영업 계획', full: true, help: '주요 고객사, AI 관련 보유 인력, 첫 해 판매 목표 등을 적어 주세요.' },
               h('textarea', { id: 'f-plan', className: 'textarea', value: f.plan, onChange: function (e) { set('plan')(e.target.value); } })))),
@@ -1084,17 +1123,154 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
             h(T.Button, { variant: 'grayScaleOutline', type: 'button', onClick: function () { props.go('home'); } }, '취소')))))));
   }
 
+  /* ───────── 파트너 정보 수정 ─────────
+     승인된 파트너가 신청서에 적은 담당자·회사 정보를 포털에서 직접 고친다(applications/<본인>).
+     회사명·법인명·사업자등록번호·파트너 유형은 계약 주체 정보라 본사(관리자)만 바꾸고, 결정 기록에 남긴다. */
+  var INFO_FIELDS = ['name', 'title', 'email', 'phone', 'trainingEmail', 'website', 'address', 'size', 'regions', 'segments', 'products', 'revenue', 'publicExp'];
+  var INFO_HQ_FIELDS = ['company', 'hasLegalName', 'legalName', 'bizno', 'type'];
+  var INFO_LABEL = { name: '이름', title: '직함', email: '회사 이메일', phone: '연락처', trainingEmail: '교육·인증용 이메일', website: '회사 웹사이트', address: '회사 주소', size: '회사 규모',
+    regions: '주요 영업 지역', segments: '주요 고객군', products: '관심 제품', revenue: '연 매출 규모', publicExp: '공공 조달 경험', company: '회사명', hasLegalName: '법인명 따로 있음', legalName: '법인명', bizno: '사업자등록번호', type: '파트너 유형' };
+  var INFO_REQUIRED = ['name', 'title', 'email', 'phone', 'website', 'address', 'size', 'regions', 'segments', 'products'];
+  var INFO_HQ_REQUIRED = ['company', 'bizno', 'type'];
+  function infoDraft(app, keys) {
+    var o = {};
+    keys.forEach(function (k) { var v = (app || {})[k]; o[k] = Array.isArray(EMPTY_APP[k]) ? (v || []).slice() : v == null ? EMPTY_APP[k] : v; });
+    return o;
+  }
+  function infoClean(f) {
+    var o = {};
+    Object.keys(f).forEach(function (k) { o[k] = typeof f[k] === 'string' ? f[k].trim() : f[k]; });
+    if ('hasLegalName' in o && !o.hasLegalName) o.legalName = '';
+    return o;
+  }
+  function infoErrors(f, hq) {
+    var errs = {};
+    INFO_REQUIRED.concat(hq ? INFO_HQ_REQUIRED : []).forEach(function (k) { var v = f[k]; if (!v || (Array.isArray(v) && !v.length)) errs[k] = INFO_LABEL[k] + '을(를) 입력해 주세요.'; });
+    ['email', 'trainingEmail'].forEach(function (k) { if (f[k] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f[k])) errs[k] = '이메일 형식을 확인해 주세요.'; });
+    if (hq && f.hasLegalName && !f.legalName) errs.legalName = '법인명을 입력해 주세요.';
+    return errs;
+  }
+  function infoText(v) { return Array.isArray(v) ? v.join(', ') : v === true ? '예' : v === false ? '' : String(v == null ? '' : v).trim(); }
+  function infoChanges(before, f, keys) {
+    var b = infoDraft(before, keys);
+    return keys.filter(function (k) { return infoText(b[k]) !== infoText(f[k]); });
+  }
+  function PartnerInfoFields(props) {
+    var f = props.value, errs = props.errs || {}, hq = props.hq, a = props.app || {};
+    var must = INFO_REQUIRED.concat(hq ? INFO_HQ_REQUIRED : []);
+    function set(k) { return function (v) { var n = Object.assign({}, f); n[k] = v; props.onChange(n); }; }
+    function fld(k, node, extra) { return h(Field, Object.assign({ label: INFO_LABEL[k], required: must.indexOf(k) >= 0, error: !!errs[k], help: errs[k] }, extra), node); }
+    function txt(k, input, extra) { return fld(k, h(Input, Object.assign({ id: 'pi-' + k, value: f[k], onValue: set(k), error: !!errs[k], maxLength: 200 }, input)), extra); }
+    return h(F, null,
+      h('div', { className: 'form-section' },
+        P('head-sm-bold', '담당자 정보'),
+        h('div', { className: 'form-grid' },
+          txt('name'), txt('title'), txt('email', { type: 'email' }), txt('phone', { type: 'tel', placeholder: '010-0000-0000' }),
+          txt('trainingEmail', { type: 'email' }, { full: true, help: errs.trainingEmail || '교육과 인증 이력을 받을 이메일이에요. 비워 두면 회사 이메일을 써요.' }))),
+      h('div', { className: 'form-section' },
+        P('head-sm-bold', '회사 정보'),
+        hq ? h('div', { className: 'form-grid' },
+          txt('company'), txt('bizno', { placeholder: '000-00-00000', maxLength: 40 }),
+          h('div', { className: 'full' }, h(T.Checkbox, { checked: !!f.hasLegalName, onChange: set('hasLegalName'), suffix: h('span', { className: 'body-md-regular' }, '법인명이 회사명과 달라요') })),
+          f.hasLegalName ? txt('legalName', null, { full: true, required: true }) : null,
+          fld('type', h(T.Dropdown, { options: opts(APP_TYPES), value: f.type, placeholder: '파트너 유형 고르기', onSelect: set('type') }), { full: true }))
+          : h(F, null,
+            h('dl', { className: 'kv body-md-regular' }, [['회사명', a.company + (a.hasLegalName && a.legalName ? ' (법인명 ' + a.legalName + ')' : '')], ['사업자등록번호', a.bizno], ['파트너 유형', a.type]]
+              .map(function (kv) { return h(F, { key: kv[0] }, h('dt', null, kv[0]), h('dd', null, kv[1] || '-')); })),
+            P('body-sm-regular muted', '회사명, 사업자등록번호, 파트너 유형은 계약과 이어진 정보라 직접 바꿀 수 없어요. 바꿔야 하면 파트너팀에 요청해 주세요.')),
+        h('div', { className: 'form-grid' },
+          txt('website', { placeholder: 'https://' }), txt('address', { placeholder: '도로명 주소' }),
+          fld('size', h(T.Dropdown, { options: opts(APP_SIZES), value: f.size, placeholder: '회사 규모 고르기', onSelect: set('size') })),
+          fld('revenue', h(T.Dropdown, { options: opts(APP_REVENUES), value: f.revenue, placeholder: '선택', onSelect: set('revenue') })))),
+      h('div', { className: 'form-section' },
+        P('head-sm-bold', '파트너 프로필'),
+        h('div', { className: 'form-grid' },
+          fld('regions', h(MultiCheck, { options: APP_REGIONS, value: f.regions, onValue: set('regions') }), { full: true }),
+          fld('segments', h(MultiCheck, { options: APP_SEGMENTS, value: f.segments, onValue: set('segments') }), { full: true }),
+          fld('products', h(MultiCheck, { options: APP_PRODUCTS, value: f.products, onValue: set('products') }), { full: true }),
+          fld('publicExp', h(Radio, { options: ['있음', '없음'], value: f.publicExp, onValue: set('publicExp') })))));
+  }
+  // 파트너가 자기 정보를 고친다.
+  function PartnerInfoModal(props) {
+    var app = props.app || {};
+    var s = useState(function () { return infoDraft(app, INFO_FIELDS); }), f = s[0], setF = s[1];
+    var e = useState({}), errs = e[0], setErrs = e[1];
+    var m = useState(null), msg = m[0], setMsg = m[1];
+    var ask = useAsk();
+    var clean = infoClean(f), changed = infoChanges(app, clean, INFO_FIELDS);
+    function save() {
+      var next = infoErrors(clean, false); setErrs(next);
+      if (Object.keys(next).length) { setMsg('빠지거나 잘못된 항목이 ' + Object.keys(next).length + '개 있어요. 빨간 표시를 확인해 주세요.'); return; }
+      if (!changed.length) { setMsg('바뀐 내용이 없어요.'); return; }
+      setMsg(null); ask.show();
+    }
+    async function doSave() {
+      try {
+        await platform.db.doc('applications/' + props.uid).set(Object.assign({}, app, clean, { uid: props.uid, infoUpdatedAt: new Date().toISOString(), infoUpdatedBy: 'partner' }));
+        props.onSaved(changed.map(function (k) { return INFO_LABEL[k]; }));
+      } catch (err) { setMsg(errText(err)); }
+    }
+    if (ask.open) return h(ConfirmModal, { title: '파트너 정보를 고칠까요?', subTitle: '바뀌는 항목 ' + changed.length + '개',
+      items: changed.map(function (k) { return [INFO_LABEL[k], (infoText(app[k]) || '없음') + ' → ' + (infoText(clean[k]) || '없음')]; }),
+      note: '저장하면 파트너 정보와 새 견적서의 공급자 기본값에 바로 반영돼요. 본사 파트너팀도 바뀐 내용을 볼 수 있어요.', confirmLabel: '저장하기',
+      busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } });
+    return h(T.Modal, { open: true, title: '파트너 정보 수정', subTitle: '담당자와 회사 정보를 고쳐요.', size: 'lg', headerClose: true, onClose: props.onClose },
+      h('div', { className: 'stack', style: { maxHeight: '60vh', overflowY: 'auto', paddingRight: 4 } },
+        h(PartnerInfoFields, { value: f, onChange: setF, errs: errs, app: app }),
+        msg ? h(Notice, { kind: 'danger' }, msg) : null),
+      h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: props.onClose }, '취소'), h(T.Button, { variant: 'primaryFilled', onClick: save }, '저장하기')));
+  }
+  // 본사가 파트너 정보를 고친다. 회사명·사업자등록번호·파트너 유형도 바꿀 수 있고 결정 기록에 남는다.
+  function PartnerInfoAdminModal(props) {
+    var pr = props.partner, app = props.app || { company: pr.company }, keys = INFO_HQ_FIELDS.concat(INFO_FIELDS);
+    var s = useState(function () { return infoDraft(app, keys); }), f = s[0], setF = s[1];
+    var r = useState(''), reason = r[0], setReason = r[1];
+    var e = useState({}), errs = e[0], setErrs = e[1];
+    var m = useState(null), msg = m[0], setMsg = m[1];
+    var ask = useAsk();
+    var clean = infoClean(f), changed = infoChanges(app, clean, keys);
+    function diff(k) { return INFO_LABEL[k] + ': ' + (infoText(infoDraft(app, [k])[k]) || '없음') + ' → ' + (infoText(clean[k]) || '없음'); }
+    function save() {
+      var next = infoErrors(clean, true); setErrs(next);
+      if (Object.keys(next).length) { setMsg('빠지거나 잘못된 항목이 ' + Object.keys(next).length + '개 있어요. 빨간 표시를 확인해 주세요.'); return; }
+      if (!changed.length) { setMsg('바뀐 내용이 없어요.'); return; }
+      if (!reason.trim()) { setMsg('수정 근거를 적어 주세요. 결정 기록에 남아요.'); return; }
+      setMsg(null); ask.show();
+    }
+    async function doSave() {
+      try {
+        var base = Object.assign({}, app); delete base.id;
+        await platform.db.doc('applications/' + pr.id).set(Object.assign(base, clean, { uid: pr.id, infoUpdatedAt: new Date().toISOString(), infoUpdatedBy: 'hq' }));
+        if (clean.company !== pr.company) await platform.db.doc('partners/' + pr.id).update({ company: clean.company });
+        await writeLog({ type: 'info', partnerId: pr.id, target: clean.company, reason: reason.trim(), result: changed.map(diff).join(' / ') });
+        props.onClose();
+      } catch (err) { setMsg(errText(err)); }
+    }
+    if (ask.open) return h(ConfirmModal, { title: pr.company + ' 정보를 고칠까요?', subTitle: '파트너 포털에 바로 반영돼요.',
+      items: changed.map(function (k) { return diff(k).split(': '); }).map(function (x) { return [x[0], x.slice(1).join(': ')]; }).concat([['수정 근거', reason.trim()]]),
+      note: '결정 기록에 남고, 기록은 고치거나 지울 수 없어요.', confirmLabel: '저장하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } });
+    return h(T.Modal, { open: true, title: pr.company + ' 정보 수정', subTitle: app.infoUpdatedAt ? '최근 수정 ' + shortDate(app.infoUpdatedAt) + (app.infoUpdatedBy === 'hq' ? ' · 본사' : ' · 파트너') : '신청서에 적은 정보예요.', size: 'lg', headerClose: true, onClose: props.onClose },
+      h('div', { className: 'stack', style: { maxHeight: '60vh', overflowY: 'auto', paddingRight: 4 } },
+        h(PartnerInfoFields, { value: f, onChange: setF, errs: errs, app: app, hq: true }),
+        h(Field, { label: '수정 근거', required: true, help: '누가 어떤 경로로 요청했는지 적어 주세요. 결정 기록에만 남아요.' }, h('textarea', { id: 'pi-reason', className: 'textarea', value: reason, onChange: function (ev) { setReason(ev.target.value); } })),
+        msg ? h(Notice, { kind: 'danger' }, msg) : null),
+      h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: props.onClose }, '취소'), h(T.Button, { variant: 'primaryFilled', onClick: save }, '저장하고 기록하기')));
+  }
+
   /* ───────── 파트너 포털 ───────── */
   function Portal(props) {
-    return h(RequireLogin, { title: '파트너 포털', next: 'portal', go: props.go }, function () { return h(PortalGate, { go: props.go }); });
+    return h(RequireLogin, { title: '파트너 포털', next: 'portal', go: props.go }, function () { return h(PortalGate, { go: props.go }); });   // 직원 계정이면 PortalGate 가 직원 화면을 보여 준다
   }
   function PortalGate(props) {
-    var p = usePlatform();
+    var p = usePlatform(), auth = useAuth();
     var partner = useDoc(p.uid ? 'partners/' + p.uid : null);
     var app = useDoc(p.uid ? 'applications/' + p.uid : null);
-    if (!p.ready || partner.loading) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
+    var md = useState('staff'), mode = md[0], setMode = md[1];   // 직원이면서 승인 파트너이기도 한 계정만 두 화면을 오간다
+    if (!p.ready || partner.loading || !auth.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
     if (!p.db || !p.uid) return h('div', { className: 'wrap section stack' }, PageHead('파트너 포털'), h(Unavailable));
     var st = partner.data && partner.data.status;
+    if (auth.staff && !(st === 'approved' && mode === 'partner'))
+      return h(StaffPortal, { uid: p.uid, user: auth.user, onPartner: st === 'approved' ? function () { setMode('partner'); window.scrollTo(0, 0); } : null });
     if (st !== 'approved') {
       var box;
       if (st === 'hold') box = h(Notice, { kind: 'warn', title: '신청서 검토가 보류되었어요' }, partner.data.publicNote || '파트너팀이 곧 연락드릴 거예요.');
@@ -1103,7 +1279,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       else box = h(Notice, { title: '아직 파트너가 아니에요' }, h('div', { className: 'stack-s' }, '파트너 신청서를 내고 승인을 받으면 포털을 쓸 수 있어요.', h('div', null, h(T.Button, { size: 'small', variant: 'primaryFilled', onClick: function () { props.go('apply'); } }, '파트너 신청하기'))));
       return h('div', { className: 'wrap section stack' }, PageHead('파트너 포털', '딜 등록, 실적과 리베이트 확인은 승인된 파트너만 할 수 있어요.'), box);
     }
-    return h(PortalApp, { partner: partner.data, uid: p.uid, app: app.data });
+    return h(PortalApp, { partner: partner.data, uid: p.uid, app: app.data, onStaff: auth.staff ? function () { setMode('staff'); window.scrollTo(0, 0); } : null });
   }
 
   function PortalApp(props) {
@@ -1141,6 +1317,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var nt = nextTier(partner.tier);
     var ps = useState(null), pendingStage = ps[0], setPendingStage = ps[1];
     var stageAsk = useAsk();
+    var ie = useState(false), infoEdit = ie[0], setInfoEdit = ie[1];
+    var im = useState(null), infoMsg = im[0], setInfoMsg = im[1];
     function saveStage(d, v) { return p.db.doc('deals/' + uid + '/items/' + d.id).update({ stage: v, updatedAt: new Date().toISOString() }); }
 
     function dealRows(list, editable) {
@@ -1201,8 +1379,16 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       body = h('div', { className: 'grid' }, res.map(function (r) { return h('div', { key: r[0], className: 'box tight stack-s' }, P('body-lg-bold', r[0]), P('body-md-regular muted', r[1]), P('body-sm-regular neutral', '데모에서는 자료 파일이 없어요.')); }));
     } else {
       var a = props.app || {};
-      body = h(F, null, h('div', { className: 'box' }, h('dl', { className: 'kv body-md-regular' },
-        [['회사명', partner.company || a.company], ['파트너 유형', a.type], ['등급', partner.tier], ['승인일', shortDate(partner.decidedAt)], ['담당자', [a.name, a.title].filter(Boolean).join(' · ')], ['회사 이메일', a.email], ['연락처', a.phone], ['관심 제품', (a.products || []).join(', ')]]
+      body = h(F, null,
+        h('div', { className: 'between' },
+          P('body-md-regular muted', '담당자와 회사 정보는 직접 고칠 수 있어요. 회사명·사업자등록번호·파트너 유형·등급은 파트너팀에 요청해 주세요.'),
+          h(T.Button, { variant: 'primaryFilled', size: 'small', onClick: function () { setInfoMsg(null); setInfoEdit(true); } }, '정보 수정')),
+        infoMsg ? h(Notice, { kind: 'ok' }, infoMsg) : null,
+        h('div', { className: 'box' }, h('dl', { className: 'kv body-md-regular' },
+        [['회사명', (partner.company || a.company || '') + (a.hasLegalName && a.legalName ? ' (법인명 ' + a.legalName + ')' : '')], ['사업자등록번호', a.bizno], ['파트너 유형', a.type], ['등급', partner.tier], ['승인일', shortDate(partner.decidedAt)],
+          ['담당자', [a.name, a.title].filter(Boolean).join(' · ')], ['회사 이메일', a.email], ['연락처', a.phone], ['교육·인증용 이메일', a.trainingEmail || a.email],
+          ['회사 웹사이트', a.website], ['회사 주소', a.address], ['회사 규모', a.size], ['주요 영업 지역', (a.regions || []).join(', ')], ['주요 고객군', (a.segments || []).join(', ')], ['관심 제품', (a.products || []).join(', ')],
+          ['최근 수정', a.infoUpdatedAt ? shortDate(a.infoUpdatedAt) + (a.infoUpdatedBy === 'hq' ? ' · 본사에서 수정' : '') : '수정한 적 없음']]
           .map(function (kv) { return h(F, { key: kv[0] }, h('dt', null, kv[0]), h('dd', null, kv[1] || '-')); }))),
         h(PartnerBadgeBox, { tier: partner.tier || 'Registered' }),
         h('div', { className: 'stack-s' }, P('head-sm-bold', '우리 회사 수수료율'), P('body-md-regular muted', '본사가 정한 영업 이관 수수료율이에요. 타임리가 고객 대금을 받은 뒤 수금액에 적용해요. 같은 고객의 딜을 합산할지는 본사가 판단해요.')),
@@ -1219,10 +1405,119 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
     if (qv && qv.mode === 'edit') return h(QuoteBuilder, { key: qv.init.quote.number, uid: uid, tier: partner.tier || 'Registered', init: qv.init, onExit: exitQuote, onIssued: function (d, issue) { openIssued(d, issue, true); } });
     if (qv && qv.mode === 'issued') return h(IssuedQuote, { key: qv.issue.number, doc: qv.doc, issue: qv.issue, fresh: qv.fresh, onExit: exitQuote, onCopy: openCopyQuote });
-    return h('div', { className: 'wrap section stack', style: { gap: 20 } }, stageModal,
+    var infoModal = infoEdit ? h(PartnerInfoModal, { uid: uid, app: props.app, onClose: function () { setInfoEdit(false); },
+      onSaved: function (labels) { setInfoEdit(false); setInfoMsg('파트너 정보를 고쳤어요. 바뀐 항목: ' + labels.join(', ')); } }) : null;
+    return h('div', { className: 'wrap section stack', style: { gap: 20 } }, stageModal, infoModal,
+      props.onStaff ? h(Notice, { title: '직원 계정으로 파트너 포털을 보고 있어요' }, h('div', { className: 'stack-s' }, '이 계정은 타임리 직원이면서 승인된 파트너로도 등록되어 있어요.',
+        h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: props.onStaff }, '직원 화면으로 돌아가기')))) : null,
       h('div', { className: 'portal-head' }, PageHead('파트너 포털', (partner.company || '파트너') + ' · ' + (partner.tier || 'Registered') + ' 등급', h(BadgeImg, { tier: partner.tier || 'Registered', height: 44 }))),
       h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: ['대시보드', '고객사 진행', '견적서', '딜 등록·관리', '리베이트', '교육·자료', '파트너 정보'], value: tab, onChange: function (x) { if (x !== '견적서') setQuoteQuery(null); setTab(x); } })),
       body);
+  }
+
+  /* ───────── 직원 화면 ─────────
+     @timely.kr 계정은 파트너 신청 없이 타임리 명의 견적서를 만든다.
+     견적은 파트너와 같은 자리(deals/<본인>/quotes)에 저장하고, 공급자 기본값은 deals/<본인>/quoteDefaults/supplier 에 둔다. */
+  function StaffPortal(props) {
+    var uid = props.uid, user = props.user;
+    var t = useState('견적서'), tab = t[0], setTab = t[1];
+    var quotesQ = useCol('deals/' + uid + '/quotes');
+    var quotes = quotesQ.rows.slice().sort(function (a, b) { return String(b.updatedAt).localeCompare(String(a.updatedAt)); });
+    var qvs = useState(null), qv = qvs[0], setQv = qvs[1];
+    var logoDef = useDoc('deals/' + uid + '/quoteDefaults/main');
+    var supDef = useDoc('deals/' + uid + '/quoteDefaults/supplier');
+    var sup = supDef.data || {};
+    function ctx(type) { return { customer: null, type: type, app: { company: sup.company || STAFF_COMPANY, bizno: sup.bizno || '', address: sup.address || '', phone: sup.phone || '' }, user: user, logo: logoDef.data && logoDef.data.logo }; }
+    function openNew() { setQv({ mode: 'edit', init: { quote: newQuote(ctx('router')) } }); window.scrollTo(0, 0); }
+    function openEdit(d) { setQv({ mode: 'edit', init: { id: d.id, rev: d.rev, issues: d.issues || [], createdAt: d.createdAt, copiedFrom: d.copiedFrom, quote: JSON.parse(JSON.stringify(d.quote)) } }); window.scrollTo(0, 0); }
+    function openCopy(d, issue) {
+      var base = newQuote(ctx(issue.snapshot.type)), copy = JSON.parse(JSON.stringify(issue.snapshot));
+      copy.number = base.number; copy.quoteDate = base.quoteDate; copy.validUntil = base.validUntil;
+      setQv({ mode: 'edit', init: { quote: copy, copiedFrom: issue.number } }); window.scrollTo(0, 0);
+    }
+    function openIssued(d, issue, fresh) { setQv({ mode: 'issued', doc: d, issue: issue, fresh: fresh }); window.scrollTo(0, 0); }
+    function exit() { setQv(null); setTab('견적서'); window.scrollTo(0, 0); }
+    if (qv && qv.mode === 'edit') return h(QuoteBuilder, { key: qv.init.quote.number, uid: uid, staff: true, init: qv.init, onExit: exit, onIssued: function (d, issue) { openIssued(d, issue, true); } });
+    if (qv && qv.mode === 'issued') return h(IssuedQuote, { key: qv.issue.number, doc: qv.doc, issue: qv.issue, fresh: qv.fresh, onExit: exit, onCopy: openCopy });
+    var supplierSet = !!(sup.bizno && sup.address);
+    var notice = h(Notice, { kind: supplierSet ? null : 'warn', title: '타임리 명의로 발행하는 견적서예요' },
+      supplierSet ? '공급자 칸은 직원 정보 탭에 저장한 기본값(' + (sup.company || STAFF_COMPANY) + ')으로 채워져요. 견적마다 견적서 설정에서 바꿀 수 있어요.'
+        : h('div', { className: 'stack-s' }, '공급자 기본값에 사업자등록번호와 주소가 아직 없어요. 직원 정보 탭에서 한 번 저장해 두면 새 견적마다 채워져요.',
+          h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setTab('직원 정보'); } }, '공급자 기본값 넣기'))));
+    return h('div', { className: 'wrap section stack', style: { gap: 20 } },
+      h('div', { className: 'portal-head' }, PageHead('직원 화면', [user.name, STAFF_COMPANY + (user.team ? ' ' + user.team : ''), user.email].join(' · '), h(T.Badge, { theme: 'primary' }, '타임리 직원'))),
+      props.onPartner ? h(Notice, null, h('div', { className: 'stack-s' }, '이 계정은 승인된 파트너로도 등록되어 있어요.',
+        h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: props.onPartner }, '파트너 포털 보기')))) : null,
+      h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: ['견적서', '직원 정보'], value: tab, onChange: setTab })),
+      tab === '견적서'
+        ? h(PortalQuotes, { quotes: quotes, notice: notice, onNew: openNew, onEdit: openEdit, onView: function (d, i) { openIssued(d, i, false); }, onCopy: openCopy })
+        : h(F, null,
+          h(StaffAccountBox, { uid: uid, user: user }),
+          supDef.loading ? null : h(StaffSupplierBox, { uid: uid, supplier: sup })));
+  }
+  function StaffAccountBox(props) {
+    var user = props.user;
+    var s = useState({ name: user.name || '', phone: user.phone || '', team: user.team || '' }), f = s[0], setF = s[1];
+    var e = useState({}), errs = e[0], setErrs = e[1];
+    var m = useState(null), msg = m[0], setMsg = m[1];
+    var ask = useAsk();
+    function set(k) { return function (v) { var n = Object.assign({}, f); n[k] = v; setF(n); }; }
+    function save(ev) {
+      ev.preventDefault();
+      var next = {};
+      if (!f.name.trim()) next.name = '이름을 입력해 주세요.';
+      if (!phoneOk(f.phone)) next.phone = '휴대폰 번호를 확인해 주세요.';
+      setErrs(next);
+      if (Object.keys(next).length) return;
+      if (f.name.trim() === (user.name || '') && normPhone(f.phone) === (user.phone || '') && f.team.trim() === (user.team || '')) { setMsg({ kind: 'danger', text: '바뀐 내용이 없어요.' }); return; }
+      setMsg(null); ask.show();
+    }
+    async function doSave() {
+      try {
+        await platform.db.doc('accounts/' + props.uid).update({ name: f.name.trim(), phone: normPhone(f.phone), team: f.team.trim(), staff: true, updatedAt: new Date().toISOString() });
+        setMsg({ kind: 'ok', text: '직원 정보를 고쳤어요.' });
+      } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); }
+    }
+    return h('form', { className: 'box stack', onSubmit: save, noValidate: true },
+      ask.open ? h(ConfirmModal, { title: '직원 정보를 고칠까요?', items: [['이름', f.name.trim()], ['휴대폰', f.phone.trim()], ['부서·팀', f.team.trim()]],
+        note: '이름과 휴대폰 번호는 ID를 찾을 때도 써요.', confirmLabel: '저장하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } }) : null,
+      h('div', { className: 'stack-s' }, P('head-sm-bold', '내 직원 정보'), P('body-md-regular muted', '회사 이메일이 @' + STAFF_DOMAIN + ' 이라 타임리 직원으로 인식했어요. 회사 이메일(ID)은 바꿀 수 없어요.')),
+      h('div', { className: 'form-grid' },
+        h(Field, { label: '회사 이메일 (ID)' }, h(Input, { id: 'sf-email', value: user.email, onValue: function () {}, disabled: true })),
+        h(Field, { label: '부서·팀' }, h(Input, { id: 'sf-team', value: f.team, onValue: set('team'), placeholder: '예: 전략기획팀', maxLength: 60 })),
+        h(Field, { label: '이름', required: true, error: !!errs.name, help: errs.name }, h(Input, { id: 'sf-name', value: f.name, onValue: set('name'), error: !!errs.name, maxLength: 60 })),
+        h(Field, { label: '휴대폰 번호', required: true, error: !!errs.phone, help: errs.phone }, h(Input, { id: 'sf-phone', type: 'tel', value: f.phone, onValue: set('phone'), placeholder: '010-0000-0000', error: !!errs.phone }))),
+      msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
+      h('div', null, h(T.Button, { variant: 'primaryFilled', type: 'submit' }, '직원 정보 저장')));
+  }
+  function StaffSupplierBox(props) {
+    var sup = props.supplier || {};
+    var s = useState({ company: sup.company || STAFF_COMPANY, bizno: sup.bizno || '', address: sup.address || '', phone: sup.phone || '' }), f = s[0], setF = s[1];
+    var m = useState(null), msg = m[0], setMsg = m[1];
+    var ask = useAsk();
+    function set(k) { return function (v) { var n = Object.assign({}, f); n[k] = v; setF(n); }; }
+    function save(ev) {
+      ev.preventDefault();
+      if (!f.company.trim()) { setMsg({ kind: 'danger', text: '공급자명을 입력해 주세요.' }); return; }
+      setMsg(null); ask.show();
+    }
+    async function doSave() {
+      try {
+        await platform.db.doc('deals/' + props.uid + '/quoteDefaults/supplier').set({ company: f.company.trim(), bizno: f.bizno.trim(), address: f.address.trim(), phone: f.phone.trim(), updatedAt: new Date().toISOString() });
+        setMsg({ kind: 'ok', text: '공급자 기본값을 저장했어요. 새 견적부터 채워져요.' });
+      } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); }
+    }
+    return h('form', { className: 'box stack', onSubmit: save, noValidate: true },
+      ask.open ? h(ConfirmModal, { title: '공급자 기본값을 저장할까요?', items: [['공급자명', f.company.trim()], ['사업자등록번호', f.bizno.trim()], ['주소', f.address.trim()], ['대표 전화', f.phone.trim()]],
+        note: '새 견적의 공급자 칸에 채워져요. 이미 만든 견적은 바뀌지 않아요.', confirmLabel: '저장하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } }) : null,
+      h('div', { className: 'stack-s' }, P('head-sm-bold', '견적서 공급자 기본값'), P('body-md-regular muted', '타임리 명의 견적서의 공급자 칸에 들어갈 회사 정보예요. 사업자등록증에 적힌 대로 넣어 주세요. 직원마다 따로 저장돼요.')),
+      h('div', { className: 'form-grid' },
+        h(Field, { label: '공급자명', required: true }, h(Input, { id: 'ss-company', value: f.company, onValue: set('company'), maxLength: 200 })),
+        h(Field, { label: '사업자등록번호' }, h(Input, { id: 'ss-bizno', value: f.bizno, onValue: set('bizno'), placeholder: '000-00-00000', maxLength: 40 })),
+        h(Field, { label: '주소', full: true }, h(Input, { id: 'ss-address', value: f.address, onValue: set('address'), placeholder: '도로명 주소', maxLength: 200 })),
+        h(Field, { label: '대표 전화' }, h(Input, { id: 'ss-phone', type: 'tel', value: f.phone, onValue: set('phone'), maxLength: 40 }))),
+      msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
+      h('div', null, h(T.Button, { variant: 'primaryFilled', type: 'submit' }, '공급자 기본값 저장')));
   }
 
   var EMPTY_DEAL = { customer: '', segment: '', ai: '', router: '', close: '', stage: '발굴', memo: '' };
@@ -1499,8 +1794,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var o = useState(null), open = o[0], setOpen = o[1];
     var ms = useState(null), msg = ms[0], setMsg = ms[1];
     function set(k) { return function (v) { var n = Object.assign({}, flt); n[k] = v; setFlt(n); }; }
-    function pname(id) { return (c.partnerById[id] || {}).company || '-'; }
-    var partnerOpts = { '': '전체 파트너' };
+    function pname(id) { return c.ownerName(id); }
+    var partnerOpts = { '': '전체 발행자' };
     c.issuedQuotes.forEach(function (x) { partnerOpts[x.partnerId] = pname(x.partnerId); });
     var rows = c.issuedQuotes.filter(function (x) {
       if (flt.type && x.type !== flt.type) return false;
@@ -1510,13 +1805,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     });
     var sum = rows.reduce(function (a, x) { return a + (x.total || 0); }, 0);
     return h(F, null,
-      PageHead('발행 견적서', '파트너가 고객사에 발행한 견적서를 모두 볼 수 있어요. 보기 전용이고, 작성 중인 초안은 나오지 않아요.'),
+      PageHead('발행 견적서', '파트너와 타임리 직원이 고객사에 발행한 견적서를 모두 볼 수 있어요. 보기 전용이고, 작성 중인 초안은 나오지 않아요.'),
       h('div', { className: 'kpis', style: { width: '100%' } }, Kpi('발행 견적서', c.issuedQuotes.length + '건'), Kpi('조회 결과', rows.length + '건'), Kpi('조회 결과 금액 합계', wonFull(sum), 'VAT 포함')),
       h('div', { className: 'qfilters', style: { width: '100%' } },
-        h(T.TextInput, { id: 'aq-query', placeholder: '고객명, 견적번호, 파트너로 찾기', suffixIcon: 'Icon16pxIcSearch', wrapperClassName: 'w-full', value: flt.query, onChange: function (e) { set('query')(e.target.value); } }),
+        h(T.TextInput, { id: 'aq-query', placeholder: '고객명, 견적번호, 발행자로 찾기', suffixIcon: 'Icon16pxIcSearch', wrapperClassName: 'w-full', value: flt.query, onChange: function (e) { set('query')(e.target.value); } }),
         h(QSel, { id: 'aq-type', label: '유형', options: Object.assign({ '': '전체 유형' }, QTYPES), value: flt.type, onValue: set('type') }),
-        h(QSel, { id: 'aq-partner', label: '파트너', options: partnerOpts, value: flt.partner, onValue: set('partner') })),
-      h('div', { style: { width: '100%' } }, h(DataTable, { cols: ['발행일', '파트너', '고객명', '견적번호', '유형', '버전', '금액 (VAT 포함)', '조회'],
+        h(QSel, { id: 'aq-partner', label: '발행자', options: partnerOpts, value: flt.partner, onValue: set('partner') })),
+      h('div', { style: { width: '100%' } }, h(DataTable, { cols: ['발행일', '발행자', '고객명', '견적번호', '유형', '버전', '금액 (VAT 포함)', '조회'],
         empty: c.issuedQuotes.length ? '조건에 맞는 견적서가 없어요. 검색 조건을 바꿔 보세요.' : '아직 발행된 견적서가 없어요.',
         rows: rows.map(function (x) {
           return h('tr', { key: x.key }, h(T.TD, null, h('span', { className: 'num' }, shortDate(x.issue.at))), h(T.TD, null, pname(x.partnerId)), h(T.TD, null, h('span', { className: 'body-md-bold' }, x.customerName || '-')),
@@ -2061,7 +2356,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       issueAsk.open ? h(ConfirmModal, { title: '발행본으로 저장할까요?', subTitle: q.customer.name.trim() + ' · ' + QTYPES[q.type], items: postItems.concat([[totalLabel, totalText], ['이용기간', q.start + ' ~ ' + q.end], ['견적 유효일', q.validUntil]]),
         note: '발행본은 새 견적번호로 저장되고 고칠 수 없어요. 고객사에 보내는 일은 따로 하셔야 해요.', confirmLabel: '발행본 저장', busy: issueAsk.busy, onCancel: issueAsk.hide,
         onConfirm: function () { issueAsk.run(async function () { try { var r = await persist(true); props.onIssued(Object.assign({ id: r.id }, r.body), r.issue); } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); } }); } }) : null,
-      settingsOpen ? h(QuoteSettings, { uid: props.uid, tier: props.tier, q: q, onChange: function (sv) { set('settings')(sv); }, onClose: function () { setSettingsOpen(false); } }) : null,
+      settingsOpen ? h(QuoteSettings, { uid: props.uid, tier: props.tier, staff: props.staff, q: q, onChange: function (sv) { set('settings')(sv); }, onClose: function () { setSettingsOpen(false); } }) : null,
       h('div', { className: 'between' },
         h('div', { className: 'stack-s', style: { gap: 2 } }, P('head-md-bold title', '견적서 작성'), P('body-md-regular muted num', q.number + (m.rev ? ' · 수정 버전 ' + m.rev : ' · 저장 전'))),
         h('div', { className: 'row' }, h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: function () { setSettingsOpen(true); } }, '견적서 설정'), h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: props.onExit }, '견적 내역으로'))),
@@ -2090,6 +2385,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     function fld(label, node, help) { return h(Field, { label: label, help: help }, node); }
     var lm = useState(null), logoMsg = lm[0], setLogoMsg = lm[1];
     var logo = sv.logo || { kind: 'none' }, LOGO_KINDS = { none: '없음', badge: '공식 파트너 배지', timely: '타임리 AI 로고', router: 'Timely Router 로고', custom: '직접 올리기' };
+    if (props.staff) delete LOGO_KINDS.badge;   // 공식 파트너 배지는 파트너만 쓴다
     function setLogoKind(label) { var k = Object.keys(LOGO_KINDS).filter(function (x) { return LOGO_KINDS[x] === label; })[0]; setLogoMsg(null); set('logo')(k === 'badge' ? { kind: 'badge', tier: props.tier || 'Registered' } : k === 'custom' ? { kind: 'custom', src: logo.src || '' } : { kind: k }); }
     async function onLogoFile(ev) {
       var file = ev.target.files && ev.target.files[0]; ev.target.value = '';
@@ -2154,7 +2450,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     });
     var cur = open ? props.quotes.filter(function (d) { return d.id === open; })[0] : null;
     return h(F, null,
-      h(Notice, { kind: 'warn', title: '견적서 발행 방식은 아직 정해지지 않았어요' }, '고객 계약과 가격은 타임리가 정해요. 견적서를 타임리 명의로 발행할지, 파트너가 작성하고 타임리가 승인할지 정해지기 전이라 이 화면은 파트너가 공급자로 발행하던 이전 방식 그대로예요.'),
+      props.notice || h(Notice, { kind: 'warn', title: '견적서 발행 방식은 아직 정해지지 않았어요' }, '고객 계약과 가격은 타임리가 정해요. 견적서를 타임리 명의로 발행할지, 파트너가 작성하고 타임리가 승인할지 정해지기 전이라 이 화면은 파트너가 공급자로 발행하던 이전 방식 그대로예요.'),
       h('div', { className: 'between' }, P('body-md-regular muted', '고객사에 줄 견적서를 만들고 발행본을 보관해요. 파일 저장은 고객사 발송을 뜻하지 않아요.'),
         h(T.Button, { variant: 'primaryFilled', size: 'small', prefixIcon: 'Icon16pxIcPlusWhite', onClick: function () { props.onNew(null); } }, '새 견적')),
       h('div', { className: 'qfilters' },
@@ -2187,6 +2483,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     { key: 'overview', label: '개요', icon: 'Icon16pxIcSidebarBar', activeIcon: 'Icon16pxIcSidebarBarColor' },
     { key: 'applications', label: '파트너 신청', icon: 'Icon16pxIcEmail' },
     { key: 'partners', label: '파트너 관리', icon: 'Icon16pxIcGroup' },
+    { key: 'staff', label: '직원', icon: 'Icon16pxIcCustomer' },
     { key: 'customers', label: '고객사 진행', icon: 'Icon16pxIcSidebarSpace' },
     { key: 'quotes', label: '발행 견적서', icon: 'Icon16pxIcDocument' },
     { key: 'deals', label: '딜 검토', icon: 'Icon16pxIcSidebarFolder', activeIcon: 'Icon16pxIcSidebarFolderColor' },
@@ -2194,25 +2491,35 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     { key: 'log', label: '결정 기록', icon: 'Icon16pxIcList' }
   ];
   var APP_STATUS = { approved: ['승인', 'green'], hold: ['보류', 'yellow'], rejected: ['반려', 'red'] };
-  var LOG_TYPE = { application: '신청 심사', tier: '등급 변경', pricing: '수수료율 변경', terms: '등급·수수료율 변경', approve: '딜 승인', reject: '딜 반려', extend: '보호 연장', merge: '동일 고객 합산', rebate: '리베이트', pocDelivered: 'PoC 스페이스 전달', partnerContract: '타임리–고객 계약', spaceDelivered: '스페이스·크레딧 지급', collected: '고객 대금 수금', feePaid: '수수료 지급' };
+  var LOG_TYPE = { application: '신청 심사', role: '관리자 권한', info: '파트너 정보 수정', tier: '등급 변경', pricing: '수수료율 변경', terms: '등급·수수료율 변경', approve: '딜 승인', reject: '딜 반려', extend: '보호 연장', merge: '동일 고객 합산', rebate: '리베이트', pocDelivered: 'PoC 스페이스 전달', partnerContract: '타임리–고객 계약', spaceDelivered: '스페이스·크레딧 지급', collected: '고객 대금 수금', feePaid: '수수료 지급' };
 
   function Admin() {
-    var p = usePlatform();
+    var p = usePlatform(), access = useAdminAccess(), ok = access.admin;
     var s = useState('overview'), sec = s[0], setSec = s[1];
-    var apps = useCol(p.canEdit ? 'applications' : null);
-    var partners = useCol(p.canEdit ? 'partners' : null);
-    var log = useCol(p.canEdit ? 'log' : null, ['at', 'desc']);
+    var apps = useCol(ok ? 'applications' : null);
+    var partners = useCol(ok ? 'partners' : null);
+    var log = useCol(ok ? 'log' : null, ['at', 'desc']);
+    var accounts = useCol(ok ? 'accounts' : null);
+    var staff = accounts.rows.filter(function (a) { return isStaffEmail(a.email); });
+    var staffById = {}; staff.forEach(function (a) { staffById[a.id] = a; });
+    var roleMap = useMany(staff.map(function (a) { return 'partners/' + a.id + '/roles'; }));
+    function isAdminStaff(id) { return (roleMap['partners/' + id + '/roles'] || []).some(function (r) { return r.id === 'admin' && r.active; }); }
     var approvedIds = partners.rows.filter(function (x) { return x.status === 'approved'; }).map(function (x) { return x.id; });
+    // 견적은 승인 파트너와 직원이 발행한다.
+    var quoteOwnerIds = approvedIds.concat(staff.map(function (a) { return a.id; }).filter(function (id) { return approvedIds.indexOf(id) < 0; }));
     var dealsMap = useMany(approvedIds.map(function (id) { return 'deals/' + id + '/items'; }));
     var reviewMap = useMany(approvedIds.map(function (id) { return 'partners/' + id + '/dealReviews'; }));
     var custMap = useMany(approvedIds.map(function (id) { return 'deals/' + id + '/customers'; }));
-    var quoteMap = useMany(approvedIds.map(function (id) { return 'deals/' + id + '/quotes'; }));
+    var quoteMap = useMany(quoteOwnerIds.map(function (id) { return 'deals/' + id + '/quotes'; }));
     var custRevMap = useMany(approvedIds.map(function (id) { return 'partners/' + id + '/customerReviews'; }));
     var nameOf = useNames(log.rows.map(function (r) { return r.by; }).concat(partners.rows.map(function (r) { return r.decidedBy; })));
 
-    if (!p.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
+    if (!p.ready || !access.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
     if (!p.db) return h('div', { className: 'wrap section stack' }, PageHead('관리자'), h(Unavailable));
-    if (!p.canEdit) return h('div', { className: 'wrap section stack' }, PageHead('관리자'), h(Notice, { kind: 'warn', title: '관리자만 볼 수 있는 화면이에요' }, '이 페이지의 편집 권한이 있는 타임리 구성원만 신청서와 딜을 검토할 수 있어요.'));
+    if (!ok) return h('div', { className: 'wrap section stack' }, PageHead('관리자'),
+      access.promoted ? h(Notice, { kind: 'warn', title: '관리자로 승격되었지만 아직 데이터를 열 수 없어요' }, '이 데모는 저장소 권한을 페이지 공유 설정으로 정해요. 페이지 소유자에게 공유 메뉴에서 편집자 권한을 요청해 주세요. 권한을 받으면 이 화면이 바로 열려요.')
+        : access.canEdit ? h(Notice, { kind: 'warn', title: '관리자로 지정되지 않았어요' }, '페이지 편집 권한은 있지만 관리자로 승격되지 않았어요. 타임리 직원 계정(@' + STAFF_DOMAIN + ')으로 로그인한 뒤, 관리자에게 직원 메뉴에서 승격을 요청해 주세요.')
+        : h(Notice, { kind: 'warn', title: '관리자만 볼 수 있는 화면이에요' }, '페이지 소유자와, 관리자가 승격한 타임리 직원만 신청서와 딜을 검토할 수 있어요. 직원 계정(@' + STAFF_DOMAIN + ')으로 가입한 뒤 관리자에게 승격을 요청해 주세요.'));
 
     var partnerById = {}; partners.rows.forEach(function (x) { partnerById[x.id] = x; });
     var appById = {}; apps.rows.forEach(function (x) { appById[x.id] = x; });
@@ -2232,7 +2539,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     customers.sort(function (a, b) { return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)); });
     // 발행본 한 건이 한 줄. 초안은 관리자 목록에 넣지 않는다.
     var issuedQuotes = [];
-    approvedIds.forEach(function (pid) {
+    quoteOwnerIds.forEach(function (pid) {
       (quoteMap['deals/' + pid + '/quotes'] || []).forEach(function (d) {
         (d.issues || []).forEach(function (i) { issuedQuotes.push({ key: pid + d.id + i.number, partnerId: pid, draftNumber: d.number, issue: i, type: i.snapshot.type, customerName: i.snapshot.customer.name, total: i.total }); });
       });
@@ -2240,7 +2547,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     issuedQuotes.sort(function (a, b) { return String(b.issue.at).localeCompare(String(a.issue.at)); });
     var hqWaiting = customers.filter(function (x) { return custStatus(x).owner === 'hq'; });
 
-    var ctx = { apps: apps.rows, partners: partners.rows, partnerById: partnerById, appById: appById, deals: allDeals, customers: customers, issuedQuotes: issuedQuotes, log: log.rows, nameOf: nameOf, go: setSec };
+    function ownerName(id) { var s = staffById[id]; return s ? STAFF_COMPANY + ' · ' + (s.name || '직원') : (partnerById[id] || {}).company || '-'; }
+    var ctx = { staff: staff, isAdminStaff: isAdminStaff, ownerName: ownerName, apps: apps.rows, partners: partners.rows, partnerById: partnerById, appById: appById, deals: allDeals, customers: customers, issuedQuotes: issuedQuotes, log: log.rows, nameOf: nameOf, go: setSec };
     var items = ADMIN_MENU.map(function (m) {
       return { label: m.label, to: '/admin/' + m.key, icon: m.icon, activeIcon: m.activeIcon || m.icon, isNew: (m.key === 'applications' && pendingApps.length > 0) || (m.key === 'deals' && pendingDeals.length > 0) || (m.key === 'customers' && hqWaiting.length > 0) };
     });
@@ -2255,6 +2563,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       quotes: h(AdminQuotes, { ctx: ctx }),
       applications: h(AdminApplications, { ctx: ctx }),
       partners: h(AdminPartners, { ctx: ctx }),
+      staff: h(AdminStaff, { ctx: ctx }),
       deals: h(AdminDeals, { ctx: ctx }),
       rebates: h(AdminRebates, { ctx: ctx }),
       log: h(AdminLog, { ctx: ctx })
@@ -2269,6 +2578,64 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   async function writeLog(entry) {
     var id = newId('l');
     await platform.db.doc('log/' + id).set(Object.assign({ at: new Date().toISOString(), by: platform.uid }, entry));
+  }
+
+  function AdminStaff(props) {
+    var c = props.ctx;
+    var o = useState(null), open = o[0], setOpen = o[1];   // { staff, promote }
+    var m = useState(null), msg = m[0], setMsg = m[1];
+    var rows = c.staff.slice().sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+    function issued(id) { return c.issuedQuotes.filter(function (x) { return x.partnerId === id; }).length; }
+    return h(F, null,
+      PageHead('직원', '회사 이메일이 @' + STAFF_DOMAIN + ' 인 계정이에요. 직원은 파트너 신청 없이 직원 화면에서 타임리 명의 견적서를 만들어요. 관리자로 승격하면 이 관리자 화면도 쓸 수 있어요.'),
+      h(Notice, null, '페이지 소유자는 항상 최고 관리자예요. 그 밖에는 여기서 승격한 직원만 관리자예요. 이 데모는 저장소 권한을 페이지 공유 설정으로 정하므로, 승격한 직원에게는 페이지 소유자가 공유 메뉴에서 편집자 권한도 줘야 관리자 화면의 데이터가 열려요.'),
+      msg ? h(Notice, { kind: 'ok' }, msg) : null,
+      h('div', { style: { width: '100%' } }, h(DataTable, {
+        cols: ['이름', '회사 이메일', '부서·팀', '권한', '가입일', '최근 로그인', '발행 견적서', '관리'], empty: '아직 가입한 직원이 없어요. 회원가입에서 @' + STAFF_DOMAIN + ' 메일로 가입하면 여기에 보여요.',
+        rows: rows.map(function (a) {
+          var me = a.id === platform.uid, top = me && platform.isOwner, adm = c.isAdminStaff(a.id);
+          return h('tr', { key: a.id }, h(T.TD, null, h('span', { className: 'body-md-bold' }, a.name || '-')), h(T.TD, null, a.email), h(T.TD, null, a.team || '-'),
+            h(T.TD, null, h(T.Badge, { theme: top ? 'master' : adm ? 'primary' : 'gray' }, top ? '최고 관리자' : adm ? '관리자' : '직원')),
+            h(T.TD, null, h('span', { className: 'num' }, shortDate(a.createdAt))), h(T.TD, null, h('span', { className: 'num' }, shortDate(a.lastLoginAt))), h(T.TD, null, issued(a.id) + '건'),
+            h(T.TD, null, me ? h('span', { className: 'body-sm-regular muted' }, '본인')
+              : h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setMsg(null); setOpen({ staff: a, promote: !adm }); } }, adm ? '관리자 해제' : '관리자로 승격')));
+        }) })),
+      open ? h(RoleModal, { key: open.staff.id, staff: open.staff, promote: open.promote, onClose: function (done) {
+        if (done) setMsg(done === 'promoted' ? (open.staff.name || '직원') + '님을 관리자로 승격했어요. 페이지 소유자가 공유 메뉴에서 이 직원에게 편집자 권한도 줘야 관리자 화면의 데이터가 열려요.' : (open.staff.name || '직원') + '님의 관리자 권한을 해제했어요. 공유 메뉴의 편집자 권한도 함께 내려 주세요.');
+        setOpen(null);
+      } }) : null);
+  }
+  // 관리자 승격·해제. 근거를 적고 결정 기록에 남긴다. 역할은 partners/<직원>/roles/admin 에 둔다(본인은 읽기만, 관리자만 쓰기).
+  function RoleModal(props) {
+    var a = props.staff, promote = props.promote, who = (a.name || '직원') + ' (' + a.email + ')';
+    var r = useState(''), reason = r[0], setReason = r[1];
+    var m = useState(null), msg = m[0], setMsg = m[1];
+    var ask = useAsk();
+    function save() {
+      if (!reason.trim()) { setMsg('근거를 적어 주세요. 결정 기록에 남아요.'); return; }
+      setMsg(null); ask.show();
+    }
+    async function doSave() {
+      try {
+        var now = new Date().toISOString();
+        await platform.db.doc('partners/' + a.id + '/roles/admin').set(promote ? { active: true, grantedAt: now, grantedBy: platform.uid } : { active: false, revokedAt: now, revokedBy: platform.uid });
+        await writeLog({ type: 'role', target: who, reason: reason.trim(), result: promote ? '관리자로 승격' : '관리자 해제' });
+        props.onClose(promote ? 'promoted' : 'revoked');
+      } catch (err) { setMsg(errText(err)); }
+    }
+    if (ask.open) return h(ConfirmModal, { title: promote ? '관리자로 승격할까요?' : '관리자 권한을 해제할까요?', subTitle: who,
+      items: [['바뀌는 권한', promote ? '직원 → 관리자' : '관리자 → 직원'], ['근거', reason.trim()]],
+      note: '결정 기록에 남고, 기록은 고치거나 지울 수 없어요.', danger: !promote, confirmLabel: promote ? '승격하기' : '해제하기',
+      busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } });
+    return h(T.Modal, { open: true, title: promote ? '관리자로 승격' : '관리자 해제', subTitle: who, size: 'md', headerClose: true, onClose: function () { props.onClose(null); } },
+      h('div', { className: 'stack' },
+        P('body-md-regular muted', promote
+          ? '관리자는 파트너 신청 심사, 파트너·직원 관리, 딜 검토, 정산 기록, 리베이트 결정을 할 수 있고 다른 직원을 승격하거나 해제할 수 있어요.'
+          : '해제하면 이 직원은 관리자 화면을 열 수 없어요. 직원 화면과 견적서는 그대로 쓸 수 있어요.'),
+        h(Field, { label: promote ? '승격 근거' : '해제 근거', required: true, help: '결정 기록에만 남아요.' }, h('textarea', { id: 'rl-reason', className: 'textarea', value: reason, onChange: function (ev) { setReason(ev.target.value); } })),
+        msg ? h(Notice, { kind: 'danger' }, msg) : null),
+      h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: function () { props.onClose(null); } }, '취소'),
+        h(T.Button, { variant: promote ? 'primaryFilled' : 'dangerFilled', onClick: save }, promote ? '승격하고 기록하기' : '해제하고 기록하기')));
   }
 
   function AdminOverview(props) {
@@ -2380,19 +2747,24 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function AdminPartners(props) {
     var c = props.ctx;
     var o = useState(null), open = o[0], setOpen = o[1];
+    var ed = useState(null), edit = ed[0], setEdit = ed[1];
     var list = c.partners.filter(function (x) { return x.status === 'approved'; });
     return h(F, null,
-      PageHead('파트너 관리', '승인된 파트너의 등급, 수수료율, 실적을 확인하고 등급과 수수료율을 조정해요.'),
+      PageHead('파트너 관리', '승인된 파트너의 등급, 수수료율, 실적을 확인해요. 줄을 누르면 등급과 수수료율을 조정하고, "정보 수정"으로 회사·담당자 정보를 고쳐요.'),
       h('div', { style: { width: '100%' } }, h(DataTable, {
-        cols: ['회사명', '등급', '수수료율', '판매 실적', '계약 딜', '진행 중 딜', '다음 등급까지', '승인일'], empty: '승인된 파트너가 없어요. 파트너 신청에서 신청서를 승인하면 여기에 보여요.',
+        cols: ['회사명', '등급', '수수료율', '판매 실적', '계약 딜', '진행 중 딜', '다음 등급까지', '승인일', '파트너 정보'], empty: '승인된 파트너가 없어요. 파트너 신청에서 신청서를 승인하면 여기에 보여요.',
         rows: list.map(function (pr) {
           var ds = c.deals.filter(function (d) { return d.partnerId === pr.id; }), m = metrics(ds), nt = nextTier(pr.tier);
           return h('tr', { key: pr.id, className: 'clickable', tabIndex: 0, onClick: function () { setOpen(pr.id); }, onKeyDown: function (e) { if (e.key === 'Enter') setOpen(pr.id); } },
             h(T.TD, null, h('span', { className: 'body-md-bold' }, pr.company)), h(T.TD, null, h(T.Badge, { theme: pr.tier === 'Premier' ? 'master' : pr.tier === 'Advanced' ? 'primary' : 'gray' }, pr.tier)),
             h(T.TD, null, h('span', { className: 'num' }, pricingSummary(pricingOf(pr)))),
             h(T.TD, null, h('span', { className: 'num' }, won(m.sales))), h(T.TD, null, m.closed + '건'), h(T.TD, null, m.open + '건'),
-            h(T.TD, null, nt ? (m.sales >= nt.min ? nt.name + ' 실적 기준 충족' : nt.name + '까지 ' + won(nt.min - m.sales)) : '최상위'), h(T.TD, null, h('span', { className: 'num' }, shortDate(pr.decidedAt))));
+            h(T.TD, null, nt ? (m.sales >= nt.min ? nt.name + ' 실적 기준 충족' : nt.name + '까지 ' + won(nt.min - m.sales)) : '최상위'), h(T.TD, null, h('span', { className: 'num' }, shortDate(pr.decidedAt))),
+            h(T.TD, null, h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }, onClick: function (e) { e.stopPropagation(); }, onKeyDown: function (e) { e.stopPropagation(); } },
+              h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setEdit(pr.id); } }, '정보 수정'),
+              (c.appById[pr.id] || {}).infoUpdatedAt ? h('span', { className: 'body-sm-regular muted num', style: { whiteSpace: 'nowrap' } }, shortDate(c.appById[pr.id].infoUpdatedAt) + ' 수정') : null)));
         }) })),
+      edit ? h(PartnerInfoAdminModal, { key: edit, partner: c.partnerById[edit], app: c.appById[edit], onClose: function () { setEdit(null); } }) : null,
       open ? h(TierModal, { partner: c.partnerById[open], deals: c.deals.filter(function (d) { return d.partnerId === open; }), onClose: function () { setOpen(null); } }) : null);
   }
 
@@ -2620,11 +2992,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       window.addEventListener('hashchange', onHash);
       return function () { window.removeEventListener('hashchange', onHash); };
     }, []);
-    var auth = useAuth();
+    var auth = useAuth(), access = useAdminAccess();
     useBadges();
     var screens = { apply: Apply, portal: Portal, admin: Admin, login: Login, signup: Signup, findid: FindId, findpw: FindPw };
     var body = h(screens[view] || Home, { go: go });
-    return h(F, null, h(TopBar, { view: view, go: go, canEdit: p.canEdit, user: auth.user, onLogout: function () { setSession(null); go('home'); } }), body);
+    return h(F, null, h(TopBar, { view: view, go: go, canEdit: access.admin || access.promoted, user: auth.user, staff: auth.staff, onLogout: function () { setSession(null); go('home'); } }), body);
   }
   ReactDOM.createRoot(document.getElementById('app')).render(h(App));
 })();
