@@ -281,15 +281,28 @@ ol.lms-list { list-style: decimal; }
   function segLabel(v) { return LEGACY_SEGMENT[v] || v || '-'; }
 
   /* ───────── 공용 도우미 ───────── */
+  // 금액 표기: 만 원·억 원으로 줄이되 반올림하지 않는다. 딱 떨어지지 않으면 원 단위로 적는다.
   function won(n) {
-    n = Number(n) || 0;
-    if (n >= 100000000) return (n / 100000000).toFixed(2).replace(/\.?0+$/, '') + '억 원';
+    n = Math.round(Number(n) || 0);
     if (n === 0) return '0원';
-    return Math.round(n / 10000).toLocaleString('ko-KR') + '만 원';
+    if (n % 10000 !== 0) return n.toLocaleString('ko-KR') + '원';
+    if (n >= 100000000 && n % 1000000 === 0) return (n / 100000000).toFixed(2).replace(/\.?0+$/, '') + '억 원';
+    return (n / 10000).toLocaleString('ko-KR') + '만 원';
   }
-  function today() { return new Date().toISOString().slice(0, 10); }
+  // 날짜와 시각은 한국 시간(UTC+9) 기준으로 적는다.
+  var KST = 9 * 3600000;
+  function kstDate(d) { return new Date(d.getTime() + KST).toISOString().slice(0, 10); }
+  function kstDateTime(iso) { var d = new Date(iso); return isNaN(d) ? String(iso || '-') : new Date(d.getTime() + KST).toISOString().slice(0, 16).replace('T', ' '); }
+  function today() { return kstDate(new Date()); }
+  function yearAgo() { var d = new Date(Date.now() + KST); d.setUTCFullYear(d.getUTCFullYear() - 1); return d.toISOString().slice(0, 10); }
   function addDays(iso, days) { var t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + days); return t.toISOString().slice(0, 10); }
-  function shortDate(iso) { return iso ? String(iso).slice(0, 10) : '-'; }
+  function shortDate(iso) {
+    if (!iso) return '-';
+    var s = String(iso);
+    if (s.length <= 10) return s;   // 이미 날짜만 있는 값
+    var d = new Date(s);
+    return isNaN(d) ? s.slice(0, 10) : kstDate(d);
+  }
   function newId(prefix) { return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function opts(list) { return list.map(function (v) { return { label: v, value: v }; }); }
   function errText(e) {
@@ -392,19 +405,26 @@ ol.lms-list { list-style: decimal; }
       byId[d.id] = x;
       return x;
     });
-    function root(d) {
-      var seen = {};
-      while (d && d.review.merge === '합산' && d.review.mergeWith && byId[d.review.mergeWith] && !seen[d.id]) { seen[d.id] = 1; d = byId[d.review.mergeWith]; }
-      return d;
-    }
+    // 합산 묶음: '합산'으로 판단한 딜과 그 상대 딜을 한 묶음으로 본다(어느 쪽에서 판단했든, 서로 가리켜도 같다).
+    // 상대 딜이 '개별'로 판단됐거나 둘 중 하나가 반려됐으면 묶지 않는다. 한쪽에서 '개별'로 바꾸면 묶음이 풀린다.
+    var parent = {};
+    list.forEach(function (d) { parent[d.id] = d.id; });
+    function find(x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
     list.forEach(function (d) {
-      var r = root(d).id;
-      var group = list.filter(function (x) { return root(x).id === r; });
-      d.bandBase = group.reduce(function (a, x) { return a + (Number(x.ai) || 0); }, 0);
-      d.mergeLabel = group.length > 1 ? '합산' : d.review.merge === '개별' ? '개별' : '본사 검토 전';
+      var o = d.review.merge === '합산' && d.review.mergeWith ? byId[d.review.mergeWith] : null;
+      if (o && o.id !== d.id && o.review.merge !== '개별' && o.review.status !== '반려' && d.review.status !== '반려') parent[find(d.id)] = find(o.id);
+    });
+    // 구간 합계에는 승인된 딜만 넣는다(반려·검토 중인 딜의 금액으로 구간이 올라가지 않게). 자기 자신은 항상 넣는다.
+    function counts(x) { return x.review.status !== '반려' && !!x.review.approvedAt; }
+    list.forEach(function (d) {
+      var r = find(d.id);
+      var group = list.filter(function (x) { return find(x.id) === r; });
+      d.mergeGroup = group.length;
+      d.bandBase = group.reduce(function (a, x) { return a + (x.id === d.id || counts(x) ? Number(x.ai) || 0 : 0); }, 0);
+      d.mergeLabel = group.length > 1 ? '합산' : d.review.merge ? '개별' : '본사 검토 전';
       d.aiRate = d.ai ? feeRate(d.bandBase, pricing) : undefined;
       d.routerRate = d.router ? (pricing.routerRate == null ? null : pricing.routerRate / 100) : undefined;
-      d.protectEnd = r && d.review.approvedAt ? addDays(d.review.approvedAt, d.review.extended ? 180 : 90) : null;
+      d.protectEnd = d.review.approvedAt ? addDays(d.review.approvedAt, d.review.extended ? 180 : 90) : null;
     });
     return list;
   }
@@ -416,13 +436,22 @@ ol.lms-list { list-style: decimal; }
     if (d.review.approvedAt) return { text: d.aiRate === null ? '승인 · 별도 협의' : '승인', theme: 'green' };
     return { text: '검토 중', theme: 'yellow' };
   }
+  // 실적: 본사가 승인한 딜 가운데 "계약 완료"인 것만 센다. 반려된 딜은 어디에도 넣지 않는다.
+  // 판매 실적(sales)은 최근 12개월 것만 더한다. 기준일은 계약 완료로 바꾼 날이고, 그 기록이 없는 예전 딜은 마지막 수정일·등록일을 쓴다.
+  function dealClosedOn(d) { return shortDate(d.closedAt || d.updatedAt || d.createdAt); }
   function metrics(deals) {
-    var closed = deals.filter(function (d) { return d.stage === '계약 완료'; });
+    function amt(d) { return (Number(d.ai) || 0) + (Number(d.router) || 0); }
+    function sum(list) { return list.reduce(function (a, d) { return a + amt(d); }, 0); }
+    var live = deals.filter(function (d) { return d.review.status !== '반려'; });
+    var done = live.filter(function (d) { return d.stage === '계약 완료'; });
+    var closed = done.filter(function (d) { return !!d.review.approvedAt; });
+    var from = yearAgo(), recent = closed.filter(function (d) { return dealClosedOn(d) >= from; });
     return {
-      sales: closed.reduce(function (a, d) { return a + (Number(d.ai) || 0) + (Number(d.router) || 0); }, 0),
-      closed: closed.length,
-      open: deals.length - closed.length,
-      fee: closed.reduce(function (a, d) { return a + (d.aiRate ? Number(d.ai) * d.aiRate : 0) + (d.routerRate ? Number(d.router) * d.routerRate : 0); }, 0)
+      sales: sum(recent), salesAll: sum(closed), closed: closed.length, closedRecent: recent.length,
+      open: live.length - closed.length,
+      waiting: done.length - closed.length,   // 계약 완료로 표시했지만 본사 승인 전이라 실적에 넣지 않은 딜
+      fee: Math.round(closed.reduce(function (a, d) { return a + (d.aiRate ? Number(d.ai) * d.aiRate : 0) + (d.routerRate ? Number(d.router) * d.routerRate : 0); }, 0)),
+      feeUnknown: closed.filter(function (d) { return (d.ai && d.aiRate == null) || (d.router && d.routerRate == null); }).length   // 수수료율이 별도 협의라 합계에 못 넣은 딜
     };
   }
   function nextTier(tierName) {
@@ -1380,7 +1409,7 @@ ol.lms-list { list-style: decimal; }
     var stageAsk = useAsk();
     var ie = useState(false), infoEdit = ie[0], setInfoEdit = ie[1];
     var im = useState(null), infoMsg = im[0], setInfoMsg = im[1];
-    function saveStage(d, v) { return p.db.doc('deals/' + uid + '/items/' + d.id).update({ stage: v, updatedAt: new Date().toISOString() }); }
+    function saveStage(d, v) { var now = new Date().toISOString(); return p.db.doc('deals/' + uid + '/items/' + d.id).update({ stage: v, updatedAt: now, closedAt: v === '계약 완료' ? now : null }); }
 
     function dealRows(list, editable) {
       return list.map(function (d) {
@@ -1412,8 +1441,9 @@ ol.lms-list { list-style: decimal; }
           'Registered 등급 요건은 세일즈 인증 1명이에요. 교육·자료 탭에서 「Timely 세일즈 기초」 과정을 마치면 인증돼요.',
           h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setTab('교육·자료'); } }, '교육 바로가기')))) : null,
         h('div', { className: 'kpis' },
-          Kpi('판매 실적 (계약 완료)', won(m.sales)), Kpi('진행 중 딜', m.open + '건'),
-          Kpi('예상 수수료 합계', won(m.fee), '계약 완료 딜 기준'), Kpi('지급받은 수수료', won(feePaidSum), '본사 지급 기록 기준'), Kpi('현재 등급', partner.tier || 'Registered')),
+          Kpi('판매 실적 (최근 12개월)', won(m.sales), '승인된 계약 완료 딜 ' + m.closedRecent + '건'), Kpi('진행 중 딜', m.open + '건'),
+          Kpi('예상 수수료 합계', won(m.fee), '승인된 계약 완료 딜 기준' + (m.feeUnknown ? ' · 별도 협의 ' + m.feeUnknown + '건 제외' : '')), Kpi('지급받은 수수료', won(feePaidSum), '본사 지급 기록 기준'), Kpi('현재 등급', partner.tier || 'Registered')),
+        m.waiting ? h(Notice, { title: '본사 승인을 기다리는 계약 완료 딜이 ' + m.waiting + '건 있어요' }, '계약 완료로 표시했지만 아직 본사가 승인하지 않은 딜은 판매 실적과 예상 수수료에 넣지 않아요. 승인되면 반영돼요.') : null,
         nt ? h('div', { className: 'box stack-s' },
           P('head-sm-bold', nt.name + ' 등급까지'),
           P('body-md-regular muted', '판매 실적 기준 ' + won(nt.min) + ' · 인증 인력 ' + nt.people + '명(기술 ' + nt.tech + '명), 레퍼런스 ' + nt.refs + '건도 필요해요. 지금 인증 인력은 ' + lmsCert.people + '명(기술 ' + lmsCert.tech + '명)이에요.'),
@@ -2258,7 +2288,7 @@ ol.lms-list { list-style: decimal; }
       setBusy(true);
       try {
         var id = newId('d');
-        await platform.db.doc('deals/' + props.uid + '/items/' + id).set({ customer: f.customer.trim(), segment: f.segment, ai: ai, router: router, close: f.close, stage: f.stage, memo: f.memo.trim(), createdAt: new Date().toISOString() });
+        await platform.db.doc('deals/' + props.uid + '/items/' + id).set({ customer: f.customer.trim(), segment: f.segment, ai: ai, router: router, close: f.close, stage: f.stage, memo: f.memo.trim(), createdAt: new Date().toISOString(), closedAt: f.stage === '계약 완료' ? new Date().toISOString() : null });
         setF(EMPTY_DEAL); setResetKey(resetKey + 1); setMsg({ kind: 'ok', text: '딜을 등록했어요. 본사 승인 뒤 보호 기간이 시작돼요.' });
       } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); }
       setBusy(false);
@@ -2316,7 +2346,7 @@ ol.lms-list { list-style: decimal; }
     partnerContract: [{ key: 'date', label: '타임리–고객 계약일', type: 'date', required: true }, { key: 'amount', label: '계약금액 (원)', type: 'number', required: true, help: '부가세 별도 금액' }, { key: 'memo', label: '계약번호·메모', type: 'textarea' }],
     spaceDelivered: [{ key: 'date', label: '지급일', type: 'date', required: true }, { key: 'credits', label: '지급 크레딧', type: 'number', required: true }, { key: 'memo', label: '메모', type: 'textarea' }],
     collected: [{ key: 'date', label: '수금일', type: 'date', required: true }, { key: 'amount', label: '수금액 (원)', type: 'number', required: true, help: '부가세 별도 금액 · 나눠 받으면 지금까지 받은 금액을 적어 주세요.' }, { key: 'memo', label: '메모', type: 'textarea' }],
-    feePaid: [{ key: 'date', label: '수수료 지급일', type: 'date', required: true }, { key: 'amount', label: '수수료 지급액 (원)', type: 'number', required: true, help: '수금액에 그 딜의 수수료율을 적용한 금액이에요. 고객사명이 같은 승인 딜이 하나 있으면 미리 채워져요.' }, { key: 'memo', label: '산정 근거·메모', type: 'textarea' }]
+    feePaid: [{ key: 'date', label: '수수료 지급일', type: 'date', required: true }, { key: 'amount', label: '수수료 지급액 (원)', type: 'number', required: true, help: '수금액에 수수료율을 적용한 금액이에요. 고객사명이 같은 승인 딜이 하나 있으면 미리 채워지고, Timely AI 구간은 ⑤에 기록한 실제 계약금액으로 판정해요.' }, { key: 'memo', label: '산정 근거·메모', type: 'textarea', help: '자동으로 계산한 근거가 채워져 있어요. 고치거나 덧붙일 수 있고, 결정 기록에 남아요.' }]
   };
   function custDone(c, key) { var src = CSTEP[key].owner === 'hq' ? (c.hq || {}) : c; return !!src[key]; }
   function custCan(c, key) { return !custDone(c, key) && CSTEP[key].needs.every(function (k) { return custDone(c, k); }); }
@@ -2342,15 +2372,26 @@ ol.lms-list { list-style: decimal; }
     if (v.email) bits.push(v.email);
     return bits.filter(Boolean).join(' · ');
   }
-  // 수수료 지급액 기본값: 고객사명이 같은 승인 딜이 하나뿐이고 비율이 정해져 있으면 수금액 × (딜의 수수료 ÷ 딜 금액).
-  function suggestFee(c, deals) {
+  // 수수료 지급액 기본값. 고객사명이 같은 승인 딜이 하나뿐일 때만 계산하고, 어떻게 계산했는지(basis)를 함께 돌려준다.
+  // Timely AI만 있는 딜이고 다른 딜과 합산되지 않았으면, 구간을 ⑤에 기록한 실제 계약금액으로 다시 판정한다(딜에 등록한 금액은 예상값이라서).
+  // 그 밖에는 딜에 등록된 금액의 구간을 쓴다: 수금액 × (딜의 수수료 ÷ 딜 금액).
+  function suggestFeeInfo(c, deals) {
     var got = c.hq && c.hq.collected && Number(c.hq.collected.amount);
-    var hit = (deals || []).filter(function (d) { return d.partnerId === c.partnerId && d.customer === c.name && d.review.approvedAt; });
-    if (!got || hit.length !== 1) return null;
+    var hit = (deals || []).filter(function (d) { return d.partnerId === c.partnerId && d.customer === c.name && d.review.approvedAt && d.review.status !== '반려'; });
+    if (!got) return null;
+    if (hit.length !== 1) return { amount: null, basis: hit.length ? '고객사명이 같은 승인 딜이 ' + hit.length + '건이라 자동으로 계산하지 않았어요.' : '고객사명이 같은 승인 딜이 없어 자동으로 계산하지 않았어요.' };
     var d = hit[0], ai = Number(d.ai) || 0, router = Number(d.router) || 0;
-    if (!(ai + router) || (ai && d.aiRate == null) || (router && d.routerRate == null)) return null;
-    return Math.round(got * (ai * (d.aiRate || 0) + router * (d.routerRate || 0)) / (ai + router));
+    var contract = c.hq.partnerContract && Number(c.hq.partnerContract.amount);
+    if (ai && !router && contract && d.mergeGroup === 1) {
+      var r = feeRate(contract, DEFAULT_PRICING);
+      if (r == null) return { amount: null, basis: '계약금액 ' + won(contract) + '은 10억 원 이상이라 별도 협의 대상이에요.' };
+      return { amount: Math.round(got * r), basis: '수금액 ' + won(got) + ' × ' + Math.round(r * 100) + '% (계약금액 ' + won(contract) + ' 구간)' + (r !== d.aiRate ? '. 딜 등록 금액 ' + won(ai) + ' 기준으로는 ' + rateLabel(d) + '였어요.' : '') };
+    }
+    if (!(ai + router) || (ai && d.aiRate == null) || (router && d.routerRate == null)) return { amount: null, basis: '수수료율이 별도 협의인 딜이라 자동으로 계산하지 않았어요.' };
+    return { amount: Math.round(got * (ai * (d.aiRate || 0) + router * (d.routerRate || 0)) / (ai + router)),
+      basis: '수금액 ' + won(got) + ' × 딜 등록 금액 기준 수수료율 (Timely AI ' + (ai ? rateLabel(d) : '-') + ', Router ' + (router ? routerRateLabel(d) : '-') + ')' + (d.mergeGroup > 1 ? ' · 동일 고객 합산 구간' : '') };
   }
+  function suggestFee(c, deals) { var x = suggestFeeInfo(c, deals); return x ? x.amount : null; }
 
   function Stepper(props) {
     var c = props.c, next = custNext(c);
@@ -2561,7 +2602,7 @@ ol.lms-list { list-style: decimal; }
           : act.key === 'partnerContract' ? { amount: act.c.contracted && act.c.contracted.amount }
           : act.key === 'spaceDelivered' ? { credits: act.c.spaceRequested && act.c.spaceRequested.credits }
           : act.key === 'collected' ? { amount: act.c.hq.partnerContract && act.c.hq.partnerContract.amount }
-          : act.key === 'feePaid' ? { amount: suggestFee(act.c, c.deals) } : null,
+          : act.key === 'feePaid' ? (function () { var s = suggestFeeInfo(act.c, c.deals) || {}; return { amount: s.amount, memo: s.basis || '' }; })() : null,
         onClose: function () { setAct(null); },
         onSave: async function (val) {
           var x = act.c, o = {}; o[act.key] = Object.assign(val, { at: new Date().toISOString(), by: platform.uid });
@@ -3179,7 +3220,7 @@ ol.lms-list { list-style: decimal; }
             h(T.TD, null, h('span', { className: 'num' }, shortDate(d.createdAt))), h(T.TD, null, h('span', { className: 'num' }, shortDate(d.updatedAt))),
             h(T.TD, null, h('span', { className: 'num' }, quoteTotalText(d.quote, d.total))), h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setOpen(d.id); } }, '열기')));
         }) }),
-      cur ? h(T.Modal, { open: true, title: (cur.customerName || '고객명 없음') + ' · ' + cur.number, subTitle: '수정 버전 ' + cur.rev + ' / ' + String(cur.updatedAt).slice(0, 16).replace('T', ' '), size: 'md', headerClose: true, onClose: function () { setOpen(null); } },
+      cur ? h(T.Modal, { open: true, title: (cur.customerName || '고객명 없음') + ' · ' + cur.number, subTitle: '수정 버전 ' + cur.rev + ' / ' + kstDateTime(cur.updatedAt), size: 'md', headerClose: true, onClose: function () { setOpen(null); } },
         h('div', { className: 'stack' },
           h('div', null, h(T.Button, { variant: 'primaryFilled', size: 'small', onClick: function () { setOpen(null); props.onEdit(cur); } }, '초안 열기')),
           cur.copiedFrom ? P('body-sm-regular muted num', '원본 발행본 ' + cur.copiedFrom) : null,
@@ -3389,7 +3430,7 @@ ol.lms-list { list-style: decimal; }
       PageHead('개요', '파트너 신청과 딜, 실적을 한눈에 볼 수 있어요.'),
       h('div', { className: 'kpis', style: { width: '100%' } },
         Kpi('검토 대기 신청', props.pendingApps.length + '건'), Kpi('승인 파트너', approved.length + '곳'),
-        Kpi('승인 대기 딜', props.pendingDeals.length + '건'), Kpi('고객사 본사 처리 대기', props.hqWaiting.length + '곳'), Kpi('계약 완료 실적', won(m.sales), '전체 파트너 합계'),
+        Kpi('승인 대기 딜', props.pendingDeals.length + '건'), Kpi('고객사 본사 처리 대기', props.hqWaiting.length + '곳'), Kpi('최근 12개월 실적', won(m.sales), '전체 파트너 · 승인된 계약 완료 딜'),
         Kpi('지급한 수수료', won(c.customers.reduce(function (a, x) { return a + ((x.hq.feePaid && Number(x.hq.feePaid.amount)) || 0); }, 0)), '전체 파트너 합계')),
       h('div', { className: 'grid-2', style: { width: '100%' } },
         h('div', { className: 'box stack' }, h('div', { className: 'between' }, P('head-sm-bold', '검토 대기 신청'), h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { c.go('applications'); } }, '전체 보기')),
@@ -3494,7 +3535,7 @@ ol.lms-list { list-style: decimal; }
     var ed = useState(null), edit = ed[0], setEdit = ed[1];
     var list = c.partners.filter(function (x) { return x.status === 'approved'; });
     return h(F, null,
-      PageHead('파트너 관리', '승인된 파트너의 등급과 실적을 확인해요. 줄을 누르면 등급과 Timely Router 수수료율을 조정하고, "정보 수정"으로 회사·담당자 정보를 고쳐요. Timely AI 수수료율은 모든 파트너가 같아요.'),
+      PageHead('파트너 관리', '승인된 파트너의 등급과 실적을 확인해요. 판매 실적은 본사가 승인한 계약 완료 딜의 최근 12개월 합계예요. 줄을 누르면 등급과 Timely Router 수수료율을 조정하고, "정보 수정"으로 회사·담당자 정보를 고쳐요. Timely AI 수수료율은 모든 파트너가 같아요.'),
       h('div', { style: { width: '100%' } }, h(DataTable, {
         cols: ['회사명', '등급', 'Router 수수료율', '판매 실적', '계약 딜', '진행 중 딜', '다음 등급까지', '승인일', '파트너 정보'], empty: '승인된 파트너가 없어요. 파트너 신청에서 신청서를 승인하면 여기에 보여요.',
         rows: list.map(function (pr) {
@@ -3551,7 +3592,7 @@ ol.lms-list { list-style: decimal; }
       note: '결정 기록에 남고, 기록은 고치거나 지울 수 없어요.', confirmLabel: '바꾸기',
       busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); }
     });
-    return h(T.Modal, { open: true, title: pr.company + ' 등급·Router 수수료율 조정', subTitle: '판매 실적 ' + won(m.sales) + ' · 계약 딜 ' + m.closed + '건' + (props.certs ? ' · 인증 인력 ' + props.certs.people + '명(기술 ' + props.certs.tech + '명)' : ''), size: 'lg', headerClose: true, onClose: props.onClose },
+    return h(T.Modal, { open: true, title: pr.company + ' 등급·Router 수수료율 조정', subTitle: '최근 12개월 판매 실적 ' + won(m.sales) + ' · 계약 딜 ' + m.closed + '건' + (props.certs ? ' · 인증 인력 ' + props.certs.people + '명(기술 ' + props.certs.tech + '명)' : ''), size: 'lg', headerClose: true, onClose: props.onClose },
       h('div', { className: 'stack', style: { maxHeight: '60vh', overflowY: 'auto', paddingRight: 4 } },
         h(Field, { label: '등급' }, h(T.Dropdown, { options: opts(TIERS.map(function (x) { return x.name; })), value: tier, onSelect: setTier })),
         P('body-sm-regular muted', TIERS.map(function (x) { return x.name + ' ' + (x.min ? won(x.min) + ' 이상' : '조건 없음'); }).join(' · ')),
@@ -3584,7 +3625,7 @@ ol.lms-list { list-style: decimal; }
             h(T.TD, null, d.mergeLabel), h(T.TD, null, d.stage), h(T.TD, null, h(T.Badge, { theme: s.theme }, s.text)),
             h(T.TD, null, h('span', { className: 'num' }, d.protectEnd ? d.protectEnd + (d.review.extended ? ' (연장)' : '') : '-')));
         }) })),
-      open ? h(DealModal, { deal: open, siblings: c.deals.filter(function (x) { return x.partnerId === open.partnerId && x.customer === open.customer && x.id !== open.id; }), partner: c.partnerById[open.partnerId], onClose: function () { setOpen(null); } }) : null);
+      open ? h(DealModal, { deal: open, siblings: c.deals.filter(function (x) { return x.partnerId === open.partnerId && x.customer === open.customer && x.id !== open.id && x.review.status !== '반려'; }), partner: c.partnerById[open.partnerId], onClose: function () { setOpen(null); } }) : null);
   }
 
   function DealModal(props) {
@@ -3614,7 +3655,7 @@ ol.lms-list { list-style: decimal; }
         if (merge === '합산' && !mergeWith) { setMsg('합산할 같은 고객의 딜이 없어요.'); return; }
         base.merge = merge; base.mergeWith = merge === '합산' ? mergeWith : null; type = 'merge';
         var sib = props.siblings.filter(function (x) { return x.id === mergeWith; })[0];
-        result = merge === '합산' ? '합산 · 기준 금액 ' + won((Number(d.ai) || 0) + (sib ? Number(sib.ai) || 0 : 0)) + '(두 딜 기준)' : '개별 산정';
+        result = merge === '합산' ? '합산 · 상대 딜 Timely AI ' + won(sib ? Number(sib.ai) || 0 : 0) + (sib && sib.close ? ' (' + sib.close + ' 예정)' : '') + ' · 구간은 묶음 안의 승인된 딜 금액 합계로 정함' : '개별 산정';
       }
       setBusy(true);
       try {
@@ -3862,7 +3903,7 @@ ol.lms-list { list-style: decimal; }
         h('div', { className: 'form-grid' },
           h(Field, { label: '파트너' }, h(T.Dropdown, { options: approved.map(function (x) { return { label: x.company, value: x.id }; }), value: pidEff, onSelect: setPid })),
           h(Field, { label: '대상 기간', required: true }, h(Input, { id: 'rb-period', value: form.period, onValue: set('period'), placeholder: '2026 하반기' }))),
-        h('div', { className: 'kpis' }, Kpi('판매 실적 (계약 완료)', won(mt.sales)), Kpi('계약 완료 딜', mt.closed + '건'), Kpi('예상 수수료 합계', won(mt.fee))),
+        h('div', { className: 'kpis' }, Kpi('판매 실적 (최근 12개월)', won(mt.sales)), Kpi('계약 완료 딜', mt.closed + '건', '승인된 딜 · 전체 기간'), Kpi('예상 수수료 합계', won(mt.fee), mt.feeUnknown ? '별도 협의 ' + mt.feeUnknown + '건 제외' : null)),
         h(Field, { label: '정성 평가 항목' }, h(MultiCheck, { options: QUAL, value: form.checks, onValue: set('checks') })),
         h(Field, { label: '정성 평가 의견 (내부)', required: true }, h('textarea', { id: 'rb-q', className: 'textarea', value: form.qualitative, onChange: function (ev) { set('qualitative')(ev.target.value); }, placeholder: '정량·정성 판단을 종합한 근거' })),
         h('div', { className: 'form-grid' },
@@ -3948,7 +3989,7 @@ ol.lms-list { list-style: decimal; }
         cols: ['일시', '유형', '대상', '결정자', '정량 (결정 시점)', '근거', '결과'], empty: '아직 기록이 없어요.',
         rows: rows.map(function (l) {
           return h('tr', { key: l.id },
-            h(T.TD, null, h('span', { className: 'num' }, String(l.at).slice(0, 16).replace('T', ' '))), h(T.TD, null, h(T.Badge, { theme: l.type === 'rebate' ? 'master' : l.type === 'application' ? 'blue' : 'gray' }, LOG_TYPE[l.type] || l.type)),
+            h(T.TD, null, h('span', { className: 'num' }, kstDateTime(l.at))), h(T.TD, null, h(T.Badge, { theme: l.type === 'rebate' ? 'master' : l.type === 'application' ? 'blue' : 'gray' }, LOG_TYPE[l.type] || l.type)),
             h(T.TD, null, l.target), h(T.TD, null, c.nameOf(l.by)),
             h(T.TD, null, l.metrics ? h('span', { className: 'num' }, '실적 ' + won(l.metrics.sales) + ' / 계약 ' + l.metrics.closed + '건') : '-'),
             h(T.TD, { className: 'wrap-cell' }, (l.checks && l.checks.length ? '[' + l.checks.join(', ') + '] ' : '') + (l.reason || '')),
