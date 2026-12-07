@@ -310,8 +310,10 @@ ol.lms-list { list-style: decimal; }
     if (c === 'quota_exceeded') return '저장 공간이 가득 찼어요. 관리자에게 알려 주세요.';
     if (c === 'invalid_argument') return '저장할 권한이 없거나 입력값이 올바르지 않아요.';
     if (c === 'resource_exhausted') return '요청이 많아요. 잠시 후 다시 시도해 주세요.';
+    if (c === 'stale') return e.message;   // 저장 직전에 확인해 보니 그 사이 다른 사람이 처리한 경우
     return '저장하지 못했어요. 잠시 후 다시 시도해 주세요.';
   }
+  function stale(message) { return { code: 'stale', message: message }; }
 
   /* ───────── 플랫폼 연결: db(공유 저장소)·user(보는 사람) ───────── */
   var platform = { ready: false, db: null, user: null, uid: null, canEdit: false, isOwner: false, listeners: [] };
@@ -366,6 +368,50 @@ ol.lms-list { list-style: decimal; }
     }, [path, platform.ready]);
     return st;
   }
+  // 문서를 한 번만 읽는다. 저장 직전에 최신 상태를 확인하는 데 쓴다(그 사이 다른 사람이 바꿨는지).
+  function readOnce(path) {
+    return new Promise(function (resolve, reject) {
+      var off = null, settled = false;
+      function stop() { setTimeout(function () { if (off) off(); }, 0); }
+      off = platform.db.doc(path).onSnapshot(function (snap) { if (settled) return; settled = true; stop(); resolve(snap.exists ? snap.data() : null); },
+        function (err) { if (settled) return; settled = true; stop(); reject(err || { code: 'unavailable' }); });
+    });
+  }
+  // 문서가 있으면 넘긴 항목만 고치고, 없으면 새로 만든다. 화면에 들고 있던 옛 값으로 문서 전체를 덮어쓰지 않으려고 쓴다.
+  async function patchDoc(path, fields, cur) {
+    if (cur === undefined) cur = await readOnce(path);
+    if (cur) await platform.db.doc(path).update(fields); else await platform.db.doc(path).set(fields);
+  }
+  // 창 하나에서 쓰는 결정 기록 id. 저장은 됐는데 기록이 실패해 다시 눌러도 같은 id라 기록이 두 번 남지 않는다.
+  function useOpId(prefix) { return useState(function () { return newId(prefix || 'l'); })[0]; }
+  // 결정을 저장한 뒤 결정 기록을 남길 때 쓴다. 저장은 됐는데 기록만 실패하면 그 내용을 들고 있다가(stuck) 기록만 다시 남긴다.
+  // 다시 처음부터 누르게 하면 화면이 이미 바뀐 상태를 보고 막거나 다른 처리를 고르게 되어, 기록 없는 결정이 남는다.
+  function useLogRetry() {
+    var pending = React.useRef(null), s = useState(false);
+    return {
+      stuck: s[0],
+      log: async function (entry) {
+        try { await writeLog(entry); }
+        catch (e) { pending.current = entry; s[1](true); throw stale('처리한 내용은 저장됐지만 결정 기록을 남기지 못했어요.'); }
+      },
+      retry: async function () { await writeLog(pending.current); pending.current = null; s[1](false); }
+    };
+  }
+  function LogRetryModal(props) {
+    var b = useState(false), busy = b[0], setBusy = b[1];
+    var e = useState(null), msg = e[0], setMsg = e[1];
+    return h(T.Modal, { open: true, size: 'sm', title: '결정 기록을 남기지 못했어요', subTitle: props.title, onClose: function () {} },
+      h('div', { className: 'stack-s body-md-regular' },
+        P('body-md-regular', '처리한 내용은 이미 저장됐어요. 결정 기록만 빠져 있으니 아래 버튼으로 다시 남겨 주세요.'),
+        msg ? h(Notice, { kind: 'danger' }, msg) : null),
+      h('div', { slot: 'buttons' }, h(T.Button, { variant: 'primaryFilled', pending: busy, disabled: busy,
+        onClick: async function () { setBusy(true); setMsg(null); try { await props.lg.retry(); props.onDone(); } catch (x) { setMsg('아직 기록하지 못했어요. 잠시 후 다시 눌러 주세요.'); setBusy(false); } } }, '기록 다시 남기기')));
+  }
+  // 보류·반려 뒤 신청자가 신청서를 다시 냈는지
+  function resubmitted(partner, app) {
+    return !!(partner && (partner.status === 'hold' || partner.status === 'rejected') && app && app.resubmittedAt && String(app.resubmittedAt) > String(partner.decidedAt || ''));
+  }
+
   // 여러 파트너의 하위 컬렉션을 한꺼번에 구독한다(관리자 화면).
   function useMany(paths) {
     var key = paths.join('|');
@@ -1126,7 +1172,11 @@ ol.lms-list { list-style: decimal; }
     async function doSubmit() {
       setBusy(true);
       try {
-        var body = Object.assign({}, f, { uid: p.uid, submittedAt: (mine.data && mine.data.submittedAt) || new Date().toISOString(), updatedAt: new Date().toISOString() });
+        // 화면이 늦게 불러왔어도 처음 제출일과 본사가 고친 값이 지워지지 않게, 저장 직전의 문서를 기준으로 쓴다.
+        var now = new Date().toISOString(), cur = await readOnce('applications/' + p.uid), pr = await readOnce('partners/' + p.uid);
+        if (pr && pr.status === 'approved') throw stale('이미 승인된 파트너예요. 정보는 파트너 포털의 파트너 정보 탭에서 고쳐 주세요.');
+        var body = Object.assign({}, cur || {}, f, { uid: p.uid, submittedAt: (cur && cur.submittedAt) || now, updatedAt: now });
+        if (pr && (pr.status === 'hold' || pr.status === 'rejected')) body.resubmittedAt = now;   // 보류·반려 뒤 다시 낸 신청서는 본사 검토 대기로 올라간다
         await p.db.doc('applications/' + p.uid).set(body);
         setMsg(null);
         setDone(mine.data ? 'edit' : 'new');
@@ -1134,8 +1184,11 @@ ol.lms-list { list-style: decimal; }
       setBusy(false);
     }
 
-    var status = null;
-    if (approved) status = h(Notice, { kind: 'ok', title: '승인된 파트너예요' }, h('div', { className: 'stack-s' }, '파트너 포털에서 딜을 등록할 수 있어요.', h('div', null, h(T.Button, { size: 'small', variant: 'primaryFilled', onClick: function () { props.go('portal'); } }, '파트너 포털 들어가기'))));
+    if (mine.loading || partner.loading) return h('section', { className: 'section' }, h('div', { className: 'wrap' }, P('body-md-regular muted', '불러오는 중이에요.')));
+    if (mine.error || partner.error) return h('section', { className: 'section' }, h('div', { className: 'wrap stack' }, h(Notice, { kind: 'danger', title: '신청서를 불러오지 못했어요' }, '저장된 신청서가 지워지지 않도록 입력 화면을 열지 않았어요. 잠시 후 새로 고침해 주세요.')));
+    var status = null, again = resubmitted(partner.data, mine.data);
+    if (again) status = h(Notice, { title: '다시 낸 신청서를 검토하고 있어요' }, '다시 낸 날 ' + shortDate(mine.data.resubmittedAt) + ' · 지난 결과는 ' + (partner.data.status === 'hold' ? '보류' : '반려') + '였어요. 검토 중에는 내용을 고쳐서 다시 낼 수 있어요.');
+    else if (approved) status = h(Notice, { kind: 'ok', title: '승인된 파트너예요' }, h('div', { className: 'stack-s' }, '파트너 포털에서 딜을 등록할 수 있어요.', h('div', null, h(T.Button, { size: 'small', variant: 'primaryFilled', onClick: function () { props.go('portal'); } }, '파트너 포털 들어가기'))));
     else if (partner.data && partner.data.status === 'hold') status = h(Notice, { kind: 'warn', title: '신청서 검토가 보류되었어요' }, partner.data.publicNote || '파트너팀이 곧 연락드릴 거예요.');
     else if (partner.data && partner.data.status === 'rejected') status = h(Notice, { kind: 'danger', title: '이번에는 함께하기 어려워요' }, partner.data.publicNote || '자세한 내용은 파트너팀에 문의해 주세요.');
     else if (mine.data) status = h(Notice, { title: '신청서를 검토하고 있어요' }, '제출일 ' + shortDate(mine.data.submittedAt) + ' · 검토 중에는 내용을 고쳐서 다시 낼 수 있어요.');
@@ -1291,7 +1344,9 @@ ol.lms-list { list-style: decimal; }
     }
     async function doSave() {
       try {
-        await platform.db.doc('applications/' + props.uid).set(Object.assign({}, app, clean, { uid: props.uid, infoUpdatedAt: new Date().toISOString(), infoUpdatedBy: 'partner' }));
+        var patch = { infoUpdatedAt: new Date().toISOString(), infoUpdatedBy: 'partner' };
+        changed.forEach(function (k) { patch[k] = clean[k]; });   // 바꾼 항목만 쓴다(창을 열어 둔 사이 본사가 고친 다른 항목을 되돌리지 않게)
+        await platform.db.doc('applications/' + props.uid).update(patch);
         props.onSaved(changed.map(function (k) { return INFO_LABEL[k]; }));
       } catch (err) { setMsg(errText(err)); }
     }
@@ -1313,7 +1368,7 @@ ol.lms-list { list-style: decimal; }
     var e = useState({}), errs = e[0], setErrs = e[1];
     var m = useState(null), msg = m[0], setMsg = m[1];
     var ask = useAsk();
-    var clean = infoClean(f), changed = infoChanges(app, clean, keys);
+    var clean = infoClean(f), changed = infoChanges(app, clean, keys), opId = useOpId();
     function diff(k) { return INFO_LABEL[k] + ': ' + (infoText(infoDraft(app, [k])[k]) || '없음') + ' → ' + (infoText(clean[k]) || '없음'); }
     function save() {
       var next = infoErrors(clean, true); setErrs(next);
@@ -1324,13 +1379,16 @@ ol.lms-list { list-style: decimal; }
     }
     async function doSave() {
       try {
-        var base = Object.assign({}, app); delete base.id;
-        await platform.db.doc('applications/' + pr.id).set(Object.assign(base, clean, { uid: pr.id, infoUpdatedAt: new Date().toISOString(), infoUpdatedBy: 'hq' }));
+        var patch = { infoUpdatedAt: new Date().toISOString(), infoUpdatedBy: 'hq' };
+        changed.forEach(function (k) { patch[k] = clean[k]; });   // 바꾼 항목만 쓴다
+        await platform.db.doc('applications/' + pr.id).update(patch);
         if (clean.company !== pr.company) await platform.db.doc('partners/' + pr.id).update({ company: clean.company });
-        await writeLog({ type: 'info', partnerId: pr.id, target: clean.company, reason: reason.trim(), result: changed.map(diff).join(' / ') });
+        await lg.log({ opId: opId, type: 'info', partnerId: pr.id, target: clean.company, reason: reason.trim(), result: changed.map(diff).join(' / ') });
         props.onClose();
       } catch (err) { setMsg(errText(err)); }
     }
+    var lg = useLogRetry();
+    if (lg.stuck) return h(LogRetryModal, { lg: lg, title: pr.company + ' 정보 수정', onDone: function () { props.onClose(); } });
     if (ask.open) return h(ConfirmModal, { title: pr.company + ' 정보를 고칠까요?', subTitle: '파트너 포털에 바로 반영돼요.',
       items: changed.map(function (k) { return diff(k).split(': '); }).map(function (x) { return [x[0], x.slice(1).join(': ')]; }).concat([['수정 근거', reason.trim()]]),
       note: '결정 기록에 남고, 기록은 고치거나 지울 수 없어요.', confirmLabel: '저장하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } });
@@ -1351,14 +1409,16 @@ ol.lms-list { list-style: decimal; }
     var partner = useDoc(p.uid ? 'partners/' + p.uid : null);
     var app = useDoc(p.uid ? 'applications/' + p.uid : null);
     var md = useState('staff'), mode = md[0], setMode = md[1];   // 직원이면서 승인 파트너이기도 한 계정만 두 화면을 오간다
-    if (!p.ready || partner.loading || !auth.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
+    if (!p.ready || partner.loading || app.loading || !auth.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
     if (!p.db || !p.uid) return h('div', { className: 'wrap section stack' }, PageHead('파트너 포털'), h(Unavailable));
+    if (partner.error || app.error) return h('div', { className: 'wrap section stack' }, PageHead('파트너 포털'), h(Notice, { kind: 'danger', title: '파트너 정보를 불러오지 못했어요' }, '잠시 후 새로 고침해 주세요.'));
     var st = partner.data && partner.data.status;
     if (auth.staff && !(st === 'approved' && mode === 'partner'))
       return h(StaffPortal, { uid: p.uid, user: auth.user, onPartner: st === 'approved' ? function () { setMode('partner'); window.scrollTo(0, 0); } : null });
     if (st !== 'approved') {
       var box;
-      if (st === 'hold') box = h(Notice, { kind: 'warn', title: '신청서 검토가 보류되었어요' }, partner.data.publicNote || '파트너팀이 곧 연락드릴 거예요.');
+      if (resubmitted(partner.data, app.data)) box = h(Notice, { title: '다시 낸 신청서를 검토하고 있어요' }, '다시 낸 날 ' + shortDate(app.data.resubmittedAt) + ' · 지난 결과는 ' + (st === 'hold' ? '보류' : '반려') + '였어요.');
+      else if (st === 'hold') box = h(Notice, { kind: 'warn', title: '신청서 검토가 보류되었어요' }, partner.data.publicNote || '파트너팀이 곧 연락드릴 거예요.');
       else if (st === 'rejected') box = h(Notice, { kind: 'danger', title: '이번에는 함께하기 어려워요' }, partner.data.publicNote || '자세한 내용은 파트너팀에 문의해 주세요.');
       else if (app.data) box = h(Notice, { title: '신청서를 검토하고 있어요' }, '제출일 ' + shortDate(app.data.submittedAt) + ' · 승인되면 이 화면에서 바로 딜을 등록할 수 있어요.');
       else box = h(Notice, { title: '아직 파트너가 아니에요' }, h('div', { className: 'stack-s' }, '파트너 신청서를 내고 승인을 받으면 포털을 쓸 수 있어요.', h('div', null, h(T.Button, { size: 'small', variant: 'primaryFilled', onClick: function () { props.go('apply'); } }, '파트너 신청하기'))));
@@ -1476,10 +1536,10 @@ ol.lms-list { list-style: decimal; }
       body = h(F, null,
         h('div', { className: 'between' },
           P('body-md-regular muted', '담당자와 회사 정보는 직접 고칠 수 있어요. 회사명·사업자등록번호·파트너 유형·등급은 파트너팀에 요청해 주세요.'),
-          h(T.Button, { variant: 'primaryFilled', size: 'small', onClick: function () { setInfoMsg(null); setInfoEdit(true); } }, '정보 수정')),
+          h(T.Button, { variant: 'primaryFilled', size: 'small', disabled: !props.app, onClick: function () { setInfoMsg(null); setInfoEdit(true); } }, '정보 수정')),
         infoMsg ? h(Notice, { kind: 'ok' }, infoMsg) : null,
         h('div', { className: 'box' }, h('dl', { className: 'kv body-md-regular' },
-        [['회사명', (partner.company || a.company || '') + (a.hasLegalName && a.legalName ? ' (법인명 ' + a.legalName + ')' : '')], ['사업자등록번호', a.bizno], ['파트너 유형', a.type], ['등급', partner.tier], ['승인일', shortDate(partner.decidedAt)],
+        [['회사명', (partner.company || a.company || '') + (a.hasLegalName && a.legalName ? ' (법인명 ' + a.legalName + ')' : '')], ['사업자등록번호', a.bizno], ['파트너 유형', a.type], ['등급', partner.tier], ['승인일', shortDate(partner.approvedAt || partner.decidedAt)],
           ['담당자', [a.name, a.title].filter(Boolean).join(' · ')], ['회사 이메일', a.email], ['연락처', a.phone], ['교육·인증용 이메일', a.trainingEmail || a.email],
           ['회사 웹사이트', a.website], ['회사 주소', a.address], ['회사 규모', a.size], ['주요 영업 지역', (a.regions || []).join(', ')], ['주요 고객군', (a.segments || []).join(', ')], ['관심 제품', (a.products || []).join(', ')],
           ['최근 수정', a.infoUpdatedAt ? shortDate(a.infoUpdatedAt) + (a.infoUpdatedBy === 'hq' ? ' · 본사에서 수정' : '') : '수정한 적 없음']]
@@ -1882,8 +1942,17 @@ ol.lms-list { list-style: decimal; }
       var now = new Date().toISOString();
       var next = Object.assign({ learnerId: learner.id, courseId: course.id, startedAt: now, done: {} }, rec || {}, patch, { updatedAt: now });
       if (!preview) {
-        try { await platform.db.doc('deals/' + props.uid + '/learning/' + lmsKey(learner.id, course.id)).set(next); }
-        catch (x) { setErr(errText(x)); return false; }
+        try {
+          // 다른 창에서 먼저 진행한 기록(평가 합격, 수료 번호 등)을 지우지 않게, 저장 직전의 문서에 이번에 바뀐 항목만 얹는다.
+          var path = 'deals/' + props.uid + '/learning/' + lmsKey(learner.id, course.id), cur = await readOnce(path);
+          if (cur) {
+            var fields = Object.assign({}, patch, { updatedAt: now });
+            if (patch.done) fields.done = Object.assign({}, cur.done || {}, patch.done);
+            if (cur.quiz && cur.quiz.passed && patch.quiz && !patch.quiz.passed) { delete fields.quiz; delete fields.last; }   // 이미 합격한 기록은 불합격으로 덮지 않는다
+            await platform.db.doc(path).update(fields);
+            next = Object.assign({}, cur, fields);
+          } else await platform.db.doc(path).set(next);
+        } catch (x) { setErr(errText(x)); return false; }
       }
       setErr(null); setRec(next); return true;
     }
@@ -2586,6 +2655,8 @@ ol.lms-list { list-style: decimal; }
     var c = props.ctx;
     var f = useState('본사 처리 대기'), filter = f[0], setFilter = f[1];
     var a = useState(null), act = a[0], setAct = a[1];
+    var savedSteps = React.useRef({});   // 이 화면에서 저장을 마친 단계(기록만 실패해 다시 누른 경우를 가려낸다)
+    var lg = useLogRetry();
     var counts = { '본사 처리 대기': 0, '파트너 진행': 0, '완료': 0 };
     c.customers.forEach(function (x) { var s = custStatus(x); counts[s.owner === 'hq' ? '본사 처리 대기' : s.owner === 'partner' ? '파트너 진행' : '완료']++; });
     var shown = c.customers.filter(function (x) { var s = custStatus(x); return filter === '전체' || (filter === '본사 처리 대기' ? s.owner === 'hq' : filter === '파트너 진행' ? s.owner === 'partner' : !s.owner); });
@@ -2597,6 +2668,7 @@ ol.lms-list { list-style: decimal; }
       shown.length ? h('div', { className: 'stack', style: { width: '100%' } }, shown.map(function (x) {
         return h(CustomerCard, { key: x.partnerId + x.id, c: x, role: 'hq', partnerName: (c.partnerById[x.partnerId] || {}).company, onAct: function (cc, k) { setAct({ c: cc, key: k }); } });
       })) : h('div', { className: 'box empty body-md-regular', style: { width: '100%' } }, c.customers.length ? (filter === '본사 처리 대기' ? '본사가 처리할 고객사가 없어요. 전체 탭에서 진행 상황을 볼 수 있어요.' : '해당하는 고객사가 없어요.') : '아직 파트너가 등록한 고객사가 없어요.'),
+      lg.stuck ? h(LogRetryModal, { lg: lg, title: act ? CSTEP[act.key].label + ' · ' + act.c.name : '고객사 진행', onDone: function () { setAct(null); } }) :
       act ? h(StepModal, { stepKey: act.key, customer: act.c.name + ' · ' + ((c.partnerById[act.c.partnerId] || {}).company || ''),
         defaults: act.key === 'pocDelivered' ? { email: (c.appById[act.c.partnerId] || {}).email || '' }
           : act.key === 'partnerContract' ? { amount: act.c.contracted && act.c.contracted.amount }
@@ -2606,9 +2678,14 @@ ol.lms-list { list-style: decimal; }
         onClose: function () { setAct(null); },
         onSave: async function (val) {
           var x = act.c, o = {}; o[act.key] = Object.assign(val, { at: new Date().toISOString(), by: platform.uid });
-          var path = 'partners/' + x.partnerId + '/customerReviews/' + x.id;
-          if (x.hq && Object.keys(x.hq).length) await platform.db.doc(path).update(o); else await platform.db.doc(path).set(o);
-          await writeLog({ type: act.key, partnerId: x.partnerId, target: ((c.partnerById[x.partnerId] || {}).company || '') + ' · ' + x.name, reason: val.memo || '',
+          var path = 'partners/' + x.partnerId + '/customerReviews/' + x.id, key = x.partnerId + '/' + x.id + '/' + act.key;
+          if (!savedSteps.current[key]) {
+            var cur = await readOnce(path);
+            if (cur && cur[act.key]) throw stale('다른 관리자가 이미 이 단계를 기록했어요. 창을 닫고 내용을 확인해 주세요.');
+            await patchDoc(path, o, cur);
+            savedSteps.current[key] = true;
+          }
+          await lg.log({ opId: 'lstep' + x.id + act.key, type: act.key, partnerId: x.partnerId, target: ((c.partnerById[x.partnerId] || {}).company || '') + ' · ' + x.name, reason: val.memo || '',
             result: CSTEP[act.key].label + ' · ' + [val.date, val.email, val.amount ? wonFull(val.amount) : '', val.credits ? Number(val.credits).toLocaleString('ko-KR') + ' 크레딧' : ''].filter(Boolean).join(' · ') });
         } }) : null);
   }
@@ -2990,10 +3067,13 @@ ol.lms-list { list-style: decimal; }
       };
     }
     async function persist(issue) {
-      var now = new Date().toISOString(), id = m.id || newId('q'), issues = m.issues.slice(), made = null;
+      var now = new Date().toISOString(), id = m.id || newId('q'), made = null;
+      // 다른 창에서 먼저 발행한 발행본을 지우지 않게, 저장 직전 문서의 발행 목록을 기준으로 한다.
+      var latest = m.id ? await readOnce('deals/' + props.uid + '/quotes/' + id) : null;
+      var issues = (latest && latest.issues && latest.issues.length > m.issues.length ? latest.issues : m.issues).slice();
       if (issue) { made = { number: quoteNumber(), at: now, v: issues.length + 1, total: calc.total, snapshot: JSON.parse(JSON.stringify(q)) }; issues.push(made); }
       var body = { quote: q, number: q.number, type: q.type, customerId: q.customerId || null, customerName: q.customer.name.trim(), total: calc.total,
-        status: issues.length ? 'issued' : 'draft', rev: m.rev + 1, issues: issues, createdAt: m.createdAt || now, updatedAt: now };
+        status: issues.length ? 'issued' : 'draft', rev: Math.max(m.rev, (latest && latest.rev) || 0) + 1, issues: issues, createdAt: m.createdAt || now, updatedAt: now };
       if (init.copiedFrom) body.copiedFrom = init.copiedFrom;
       await platform.db.doc('deals/' + props.uid + '/quotes/' + id).set(body);
       setM({ id: id, rev: body.rev, issues: issues, createdAt: body.createdAt });
@@ -3283,6 +3363,9 @@ ol.lms-list { list-style: decimal; }
 
     if (!p.ready || !access.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
     if (!p.db) return h('div', { className: 'wrap section stack' }, PageHead('관리자'), h(Unavailable));
+    // 목록을 다 불러오기 전이나 읽기에 실패했을 때는 화면을 열지 않는다(빈 목록을 보고 결정하면 기존 기록을 덮어쓸 수 있다).
+    if (ok && (apps.error || partners.error || accounts.error)) return h('div', { className: 'wrap section stack' }, PageHead('관리자'), h(Notice, { kind: 'danger', title: '데이터를 불러오지 못했어요' }, '신청서나 파트너 목록을 읽지 못했어요. 잘못된 결정이 기록되지 않도록 화면을 열지 않았어요. 잠시 후 새로 고침해 주세요.'));
+    if (ok && (apps.loading || partners.loading || accounts.loading)) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
     if (!ok) return h('div', { className: 'wrap section stack' }, PageHead('관리자'),
       access.promoted ? h(Notice, { kind: 'warn', title: '관리자로 승격되었지만 아직 데이터를 열 수 없어요' }, '이 데모는 저장소 권한을 페이지 공유 설정으로 정해요. 페이지 소유자에게 공유 메뉴에서 편집자 권한을 요청해 주세요. 권한을 받으면 이 화면이 바로 열려요.')
         : access.canEdit ? h(Notice, { kind: 'warn', title: '관리자로 지정되지 않았어요' }, '페이지 편집 권한은 있지만 관리자로 승격되지 않았어요. 타임리 직원 계정(@' + STAFF_DOMAIN + ')으로 로그인한 뒤, 관리자에게 직원 메뉴에서 승격을 요청해 주세요.')
@@ -3296,7 +3379,9 @@ ol.lms-list { list-style: decimal; }
       enrichDeals(dealsMap['deals/' + pid + '/items'] || [], rv, pricingOf(partnerById[pid])).forEach(function (d) { d.partnerId = pid; allDeals.push(d); });
     });
     allDeals.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
-    var pendingApps = apps.rows.filter(function (a) { return !partnerById[a.id]; });
+    // 검토 대기: 아직 결정하지 않은 신청서와, 보류·반려 뒤 다시 낸 신청서
+    function needsReview(a) { var pr = partnerById[a.id]; return !pr || resubmitted(pr, a); }
+    var pendingApps = apps.rows.filter(needsReview);
     var pendingDeals = allDeals.filter(function (d) { return !d.review.approvedAt && d.review.status !== '반려'; });
     var customers = [];
     approvedIds.forEach(function (pid) {
@@ -3326,7 +3411,7 @@ ol.lms-list { list-style: decimal; }
       var learners = lmsLearners(appById[pid], learnerMap['deals/' + pid + '/learners']), records = learningMap['deals/' + pid + '/learning'] || [];
       return { learners: learners, records: records, certs: lmsCerts(learners, records) };
     }
-    var ctx = { teams: teams, teamById: teamById, teamOf: teamOf, myTeam: myTeam, staffName: staffName, rebateRequests: rebateReqQ.rows, rebateApprovals: rebateApprovals, learning: learningOf, staff: staff, isAdminStaff: isAdminStaff, ownerName: ownerName, apps: apps.rows, partners: partners.rows, partnerById: partnerById, appById: appById, deals: allDeals, customers: customers, issuedQuotes: issuedQuotes, log: log.rows, nameOf: nameOf, go: setSec };
+    var ctx = { needsReview: needsReview, teams: teams, teamById: teamById, teamOf: teamOf, myTeam: myTeam, staffName: staffName, rebateRequests: rebateReqQ.rows, rebateApprovals: rebateApprovals, learning: learningOf, staff: staff, isAdminStaff: isAdminStaff, ownerName: ownerName, apps: apps.rows, partners: partners.rows, partnerById: partnerById, appById: appById, deals: allDeals, customers: customers, issuedQuotes: issuedQuotes, log: log.rows, nameOf: nameOf, go: setSec };
     var items = ADMIN_MENU.map(function (m) {
       return { label: m.label, to: '/admin/' + m.key, icon: m.icon, activeIcon: m.activeIcon || m.icon, isNew: (m.key === 'applications' && pendingApps.length > 0) || (m.key === 'deals' && pendingDeals.length > 0) || (m.key === 'customers' && hqWaiting.length > 0) || (m.key === 'rebates' && rebateTodo.length > 0) };
     });
@@ -3355,9 +3440,11 @@ ol.lms-list { list-style: decimal; }
       h('main', { className: 'admin-main' }, view));
   }
 
+  // entry.opId 를 주면 그 id 로 기록한다(같은 처리를 다시 시도해도 한 줄).
   async function writeLog(entry) {
-    var id = newId('l');
-    await platform.db.doc('log/' + id).set(Object.assign({ at: new Date().toISOString(), by: platform.uid }, entry));
+    var body = Object.assign({ at: new Date().toISOString(), by: platform.uid }, entry), id = body.opId || newId('l');
+    delete body.opId;
+    await platform.db.doc('log/' + id).set(body);
   }
 
   function AdminStaff(props) {
@@ -3392,7 +3479,7 @@ ol.lms-list { list-style: decimal; }
   }
   // 관리자 승격·해제. 근거를 적고 결정 기록에 남긴다. 역할은 partners/<직원>/roles/admin 에 둔다(본인은 읽기만, 관리자만 쓰기).
   function RoleModal(props) {
-    var a = props.staff, promote = props.promote, who = (a.name || '직원') + ' (' + a.email + ')';
+    var a = props.staff, promote = props.promote, who = (a.name || '직원') + ' (' + a.email + ')', opId = useOpId();
     var r = useState(''), reason = r[0], setReason = r[1];
     var m = useState(null), msg = m[0], setMsg = m[1];
     var ask = useAsk();
@@ -3404,10 +3491,12 @@ ol.lms-list { list-style: decimal; }
       try {
         var now = new Date().toISOString();
         await platform.db.doc('partners/' + a.id + '/roles/admin').set(promote ? { active: true, grantedAt: now, grantedBy: platform.uid } : { active: false, revokedAt: now, revokedBy: platform.uid });
-        await writeLog({ type: 'role', target: who, reason: reason.trim(), result: promote ? '관리자로 승격' : '관리자 해제' });
+        await lg.log({ opId: opId, type: 'role', target: who, reason: reason.trim(), result: promote ? '관리자로 승격' : '관리자 해제' });
         props.onClose(promote ? 'promoted' : 'revoked');
       } catch (err) { setMsg(errText(err)); }
     }
+    var lg = useLogRetry();
+    if (lg.stuck) return h(LogRetryModal, { lg: lg, title: who, onDone: function () { props.onClose(promote ? 'promoted' : 'revoked'); } });
     if (ask.open) return h(ConfirmModal, { title: promote ? '관리자로 승격할까요?' : '관리자 권한을 해제할까요?', subTitle: who,
       items: [['바뀌는 권한', promote ? '직원 → 관리자' : '관리자 → 직원'], ['근거', reason.trim()]],
       note: '결정 기록에 남고, 기록은 고치거나 지울 수 없어요.', danger: !promote, confirmLabel: promote ? '승격하기' : '해제하기',
@@ -3448,12 +3537,13 @@ ol.lms-list { list-style: decimal; }
     var f = useState('전체'), filter = f[0], setFilter = f[1];
     var q = useState(''), query = q[0], setQuery = q[1];
     var o = useState(null), open = o[0], setOpen = o[1];
-    function statusOf(a) { var pr = c.partnerById[a.id]; return pr ? APP_STATUS[pr.status][0] : '검토 대기'; }
+    function statusOf(a) { var pr = c.partnerById[a.id]; return !pr || c.needsReview(a) ? '검토 대기' : APP_STATUS[pr.status][0]; }
+    function when(a) { return c.needsReview(a) && a.resubmittedAt ? a.resubmittedAt : a.submittedAt; }   // 다시 낸 신청서는 다시 낸 날로 줄을 세운다
     var rows = c.apps.filter(function (a) {
       if (filter !== '전체' && statusOf(a) !== filter) return false;
       if (query && (a.company + ' ' + a.name + ' ' + a.email).toLowerCase().indexOf(query.toLowerCase()) < 0) return false;
       return true;
-    }).sort(function (a, b) { return String(b.submittedAt).localeCompare(String(a.submittedAt)); });
+    }).sort(function (a, b) { return String(when(b)).localeCompare(String(when(a))); });
     var counts = {}; c.apps.forEach(function (a) { var s = statusOf(a); counts[s] = (counts[s] || 0) + 1; });
     var tabs = ['전체', '검토 대기', '승인', '보류', '반려'];
     return h(F, null,
@@ -3463,11 +3553,11 @@ ol.lms-list { list-style: decimal; }
       h('div', { style: { width: '100%' } }, h(DataTable, {
         cols: ['신청일', '회사명', '담당자', '파트너 유형', '관심 제품', '주요 고객군', '상태'], empty: c.apps.length ? '조건에 맞는 신청서가 없어요.' : '아직 들어온 신청서가 없어요. 파트너 신청 화면에서 신청서가 들어오면 여기에 바로 보여요.',
         rows: rows.map(function (a) {
-          var s = statusOf(a), pr = c.partnerById[a.id];
+          var s = statusOf(a), pr = c.partnerById[a.id], again = !!pr && c.needsReview(a);
           return h('tr', { key: a.id, className: 'clickable', onClick: function () { setOpen(a.id); }, tabIndex: 0, onKeyDown: function (e) { if (e.key === 'Enter') setOpen(a.id); } },
-            h(T.TD, null, h('span', { className: 'num' }, shortDate(a.submittedAt))), h(T.TD, null, h('span', { className: 'body-md-bold' }, a.company)),
+            h(T.TD, null, h('span', { className: 'num' }, shortDate(a.submittedAt) + (again ? ' (다시 냄 ' + shortDate(a.resubmittedAt) + ')' : ''))), h(T.TD, null, h('span', { className: 'body-md-bold' }, a.company)),
             h(T.TD, null, a.name + ' · ' + a.title), h(T.TD, null, a.type), h(T.TD, null, (a.products || []).join(', ')), h(T.TD, null, (a.segments || []).join(', ')),
-            h(T.TD, null, h(T.Badge, { theme: pr ? APP_STATUS[pr.status][1] : 'blue' }, s)));
+            h(T.TD, null, h(T.Badge, { theme: pr && !again ? APP_STATUS[pr.status][1] : 'blue' }, again ? '재검토 대기 · 지난 결과 ' + APP_STATUS[pr.status][0] : s)));
         }) })),
       open ? h(ApplicationModal, { app: c.appById[open], partner: c.partnerById[open], nameOf: c.nameOf, onClose: function () { setOpen(null); } }) : null);
   }
@@ -3483,8 +3573,13 @@ ol.lms-list { list-style: decimal; }
     var pd = useState(pricingDraft(pricingOf(pr))), draft = pd[0], setDraft = pd[1];
     var pv = useState(null), pricing = pv[0], setPricing = pv[1];
     var ask = useAsk();
+    var opId = useOpId(), seenAt = useState(pr ? pr.decidedAt || null : null)[0], saved = React.useRef(false);   // seenAt: 이 창을 열었을 때 본 결정 시각
+    var lg = useLogRetry();
     if (!a) return null;
+    if (lg.stuck) return h(LogRetryModal, { lg: lg, title: a.company + ' 신청 심사', onDone: function () { props.onClose(); } });
+    var locked = !!pr && pr.status === 'approved' && !saved.current;   // 승인된 파트너는 여기서 되돌리지 않는다(되돌리면 그 파트너의 딜·정산·교육 기록이 관리자 화면에서 빠진다)
     function save() {
+      if (locked) return;
       if (!reason.trim()) { setMsg('판단 근거를 적어 주세요. 결정 기록에 남아요.'); return; }
       if (decision === 'approved') { var pp = parsePricing(draft); if (pp.error) { setMsg(pp.error); return; } setPricing(pp.value); }
       setMsg(null); ask.show();
@@ -3493,12 +3588,16 @@ ol.lms-list { list-style: decimal; }
       setBusy(true);
       try {
         var now = new Date().toISOString();
-        await platform.db.doc('partners/' + a.id).set(Object.assign({}, pr || {}, {
-          status: decision, tier: decision === 'approved' ? tier : (pr && pr.tier) || null, company: a.company,
-          pricing: decision === 'approved' ? pricing : (pr && pr.pricing) || null,
-          publicNote: note.trim(), decidedAt: now, decidedBy: platform.uid
-        }));
-        await writeLog({ type: 'application', partnerId: a.id, target: a.company, reason: reason.trim(),
+        if (!saved.current) {
+          var cur = await readOnce('partners/' + a.id);
+          if ((cur ? cur.decidedAt || null : null) !== seenAt) throw stale('다른 관리자가 방금 이 신청을 처리했어요. 창을 닫고 다시 열어 주세요.');
+          var fields = { status: decision, tier: decision === 'approved' ? tier : (cur && cur.tier) || null, company: a.company,
+            pricing: decision === 'approved' ? pricing : (cur && cur.pricing) || null, publicNote: note.trim(), decidedAt: now, decidedBy: platform.uid };
+          if (decision === 'approved') fields.approvedAt = (cur && cur.approvedAt) || now;   // 첫 승인일
+          await patchDoc('partners/' + a.id, fields, cur);
+          saved.current = true;
+        }
+        await lg.log({ opId: opId, type: 'application', partnerId: a.id, target: a.company, reason: reason.trim(),
           result: APP_STATUS[decision][0] + (decision === 'approved' ? ' · ' + tier + ' 등급 · ' + pricingSummary(pricing) : '') + (note.trim() ? ' · 안내: ' + note.trim() : '') });
         props.onClose();
       } catch (err) { setMsg(errText(err)); setBusy(false); }
@@ -3516,8 +3615,10 @@ ol.lms-list { list-style: decimal; }
     return h(T.Modal, { open: true, title: a.company + ' 신청서', subTitle: pr ? '현재 상태: ' + APP_STATUS[pr.status][0] + ' · ' + shortDate(pr.decidedAt) + ' ' + props.nameOf(pr.decidedBy) : '검토 대기', size: 'lg', headerClose: true, onClose: props.onClose },
       h('div', { className: 'stack', style: { maxHeight: '60vh', overflowY: 'auto', paddingRight: 4 } },
         h('dl', { className: 'kv body-md-regular' }, rows.map(function (kv) { return h(F, { key: kv[0] }, h('dt', null, kv[0]), h('dd', { style: { whiteSpace: 'pre-line' } }, kv[1] || '-')); })),
+        locked ? h(Notice, { kind: 'ok', title: '이미 승인된 파트너예요' }, '승인일 ' + shortDate(pr.approvedAt || pr.decidedAt) + ' · 등급과 Timely Router 수수료율은 파트너 관리에서 조정해요. 승인을 되돌리는 기능(정지·해지)은 아직 없어요.') :
         h('div', { className: 'form-section' },
           P('head-sm-bold', '심사 결정'),
+          resubmitted(pr, a) ? h(Notice, null, '신청자가 ' + shortDate(a.resubmittedAt) + '에 신청서를 고쳐 다시 냈어요. 지난 결과는 ' + APP_STATUS[pr.status][0] + '였어요.') : null,
           h(Radio, { options: ['승인', '보류', '반려'], value: APP_STATUS[decision][0], onValue: function (v) { setDecision({ '승인': 'approved', '보류': 'hold', '반려': 'rejected' }[v]); } }),
           decision === 'approved' ? h(Field, { label: '시작 등급' }, h(T.Dropdown, { options: opts(TIERS.map(function (x) { return x.name; })), value: tier, onSelect: setTier })) : null,
           decision === 'approved' ? h(Field, { label: '수수료율' }, h(PricingEditor, { value: draft, onChange: setDraft })) : null,
@@ -3525,8 +3626,8 @@ ol.lms-list { list-style: decimal; }
           h(Field, { label: '신청자에게 보일 안내', help: '파트너 신청·포털 화면에 표시돼요.' }, h(Input, { id: 'm-note', value: note, onValue: setNote })),
           msg ? h(Notice, { kind: 'danger' }, msg) : null)),
       h('div', { slot: 'buttons' },
-        h(T.Button, { variant: 'grayScaleFilled', onClick: props.onClose }, '취소'),
-        h(T.Button, { variant: decision === 'rejected' ? 'dangerFilled' : 'primaryFilled', pending: busy, disabled: busy, onClick: save }, APP_STATUS[decision][0] + '하고 기록하기')));
+        h(T.Button, { variant: 'grayScaleFilled', onClick: props.onClose }, locked ? '닫기' : '취소'),
+        locked ? null : h(T.Button, { variant: decision === 'rejected' ? 'dangerFilled' : 'primaryFilled', pending: busy, disabled: busy, onClick: save }, APP_STATUS[decision][0] + '하고 기록하기')));
   }
 
   function AdminPartners(props) {
@@ -3544,7 +3645,7 @@ ol.lms-list { list-style: decimal; }
             h(T.TD, null, h('span', { className: 'body-md-bold' }, pr.company)), h(T.TD, null, h(T.Badge, { theme: pr.tier === 'Premier' ? 'master' : pr.tier === 'Advanced' ? 'primary' : 'gray' }, pr.tier)),
             h(T.TD, null, h('span', { className: 'num' }, routerRateText(pricingOf(pr)))),
             h(T.TD, null, h('span', { className: 'num' }, won(m.sales))), h(T.TD, null, m.closed + '건'), h(T.TD, null, m.open + '건'),
-            h(T.TD, null, nt ? (m.sales >= nt.min ? nt.name + ' 실적 기준 충족' : nt.name + '까지 ' + won(nt.min - m.sales)) : '최상위'), h(T.TD, null, h('span', { className: 'num' }, shortDate(pr.decidedAt))),
+            h(T.TD, null, nt ? (m.sales >= nt.min ? nt.name + ' 실적 기준 충족' : nt.name + '까지 ' + won(nt.min - m.sales)) : '최상위'), h(T.TD, null, h('span', { className: 'num' }, shortDate(pr.approvedAt || pr.decidedAt))),
             h(T.TD, null, h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }, onClick: function (e) { e.stopPropagation(); }, onKeyDown: function (e) { e.stopPropagation(); } },
               h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setEdit(pr.id); } }, '정보 수정'),
               (c.appById[pr.id] || {}).infoUpdatedAt ? h('span', { className: 'body-sm-regular muted num', style: { whiteSpace: 'nowrap' } }, shortDate(c.appById[pr.id].infoUpdatedAt) + ' 수정') : null)));
@@ -3564,6 +3665,7 @@ ol.lms-list { list-style: decimal; }
     var pv = useState(null), pricing = pv[0], setPricing = pv[1];
     var ask = useAsk();
     var pricingChanged = pricing && pricingSummary(pricing) !== pricingSummary(before);
+    var opId = useOpId();
     function save() {
       var pp = parsePricing(draft);
       if (pp.error) { setMsg(pp.error); return; }
@@ -3582,10 +3684,12 @@ ol.lms-list { list-style: decimal; }
         var parts = [];
         if (tierChanged) parts.push('등급 ' + pr.tier + ' → ' + tier);
         if (pricingChanged) parts.push('Router 수수료율 ' + routerRateText(before) + ' → ' + routerRateText(pricing));
-        await writeLog({ type: tierChanged && pricingChanged ? 'terms' : tierChanged ? 'tier' : 'pricing', partnerId: pr.id, target: pr.company, reason: reason.trim(), result: parts.join(' / '), metrics: { sales: m.sales, closed: m.closed } });
+        await lg.log({ opId: opId, type: tierChanged && pricingChanged ? 'terms' : tierChanged ? 'tier' : 'pricing', partnerId: pr.id, target: pr.company, reason: reason.trim(), result: parts.join(' / '), metrics: { sales: m.sales, closed: m.closed } });
         props.onClose();
       } catch (err) { setMsg(errText(err)); setBusy(false); }
     }
+    var lg = useLogRetry();
+    if (lg.stuck) return h(LogRetryModal, { lg: lg, title: pr.company + ' 등급·Router 수수료율 조정', onDone: function () { props.onClose(); } });
     if (ask.open) return h(ConfirmModal, {
       title: pr.company + ' 조건을 바꿀까요?', subTitle: '파트너 포털에 바로 반영돼요.',
       items: [['등급', tier !== pr.tier ? pr.tier + ' → ' + tier : ''], ['Router 수수료율', pricingChanged ? routerRateText(before) + ' → ' + routerRateText(pricing) : ''], ['변경 근거', reason.trim()]],
@@ -3612,6 +3716,8 @@ ol.lms-list { list-style: decimal; }
       if (filter === '반려') return d.review.status === '반려';
       return true;
     });
+    // 열어 둔 딜은 목록의 최신 값으로 보여 준다(다른 관리자가 처리하면 창에도 바로 반영된다).
+    var cur = open ? c.deals.filter(function (x) { return x.partnerId === open.partnerId && x.id === open.id; })[0] : null;
     return h(F, null,
       PageHead('딜 검토', '파트너가 등록한 딜을 승인하고, 보호 기간 연장과 동일 고객 합산을 판단해요.'),
       h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: ['승인 대기', '승인', '반려', '전체'], value: filter, onChange: setFilter })),
@@ -3619,13 +3725,13 @@ ol.lms-list { list-style: decimal; }
         cols: ['파트너', '고객사', '고객 유형', 'AI 금액', 'AI 수수료율', 'Router 금액', '합산 판단', '단계', '상태', '보호 만료'], empty: '해당하는 딜이 없어요.',
         rows: rows.map(function (d) {
           var s = dealStatus(d);
-          return h('tr', { key: d.partnerId + d.id, className: 'clickable', tabIndex: 0, onClick: function () { setOpen(d); }, onKeyDown: function (e) { if (e.key === 'Enter') setOpen(d); } },
+          return h('tr', { key: d.partnerId + d.id, className: 'clickable', tabIndex: 0, onClick: function () { setOpen({ partnerId: d.partnerId, id: d.id }); }, onKeyDown: function (e) { if (e.key === 'Enter') setOpen({ partnerId: d.partnerId, id: d.id }); } },
             h(T.TD, null, (c.partnerById[d.partnerId] || {}).company), h(T.TD, null, h('span', { className: 'body-md-bold' }, d.customer)), h(T.TD, null, segLabel(d.segment)),
             h(T.TD, null, h('span', { className: 'num' }, d.ai ? won(d.ai) : '-')), h(T.TD, null, h('span', { className: 'num' }, rateLabel(d))), h(T.TD, null, h('span', { className: 'num' }, d.router ? won(d.router) : '-')),
             h(T.TD, null, d.mergeLabel), h(T.TD, null, d.stage), h(T.TD, null, h(T.Badge, { theme: s.theme }, s.text)),
             h(T.TD, null, h('span', { className: 'num' }, d.protectEnd ? d.protectEnd + (d.review.extended ? ' (연장)' : '') : '-')));
         }) })),
-      open ? h(DealModal, { deal: open, siblings: c.deals.filter(function (x) { return x.partnerId === open.partnerId && x.customer === open.customer && x.id !== open.id && x.review.status !== '반려'; }), partner: c.partnerById[open.partnerId], onClose: function () { setOpen(null); } }) : null);
+      cur ? h(DealModal, { key: cur.partnerId + cur.id, deal: cur, siblings: c.deals.filter(function (x) { return x.partnerId === cur.partnerId && x.customer === cur.customer && x.id !== cur.id && x.review.status !== '반려'; }), partner: c.partnerById[cur.partnerId], onClose: function () { setOpen(null); } }) : null);
   }
 
   function DealModal(props) {
@@ -3634,7 +3740,9 @@ ol.lms-list { list-style: decimal; }
     if (!rv.approvedAt && rv.status !== '반려') actions.push('등록 승인', '등록 반려');
     if (rv.approvedAt && !rv.extended) actions.push('보호 기간 연장');
     actions.push('동일 고객 합산 판단');
-    var a = useState(actions[0]), act = a[0], setAct = a[1];
+    var a = useState(actions[0]), act0 = a[0], setAct = a[1];
+    var act = actions.indexOf(act0) >= 0 ? act0 : actions[0];   // 다른 관리자가 먼저 처리해 선택지가 바뀌면 남은 선택지로 옮긴다
+    var opId = useOpId(), saved = React.useRef(false);
     var mg = useState(rv.merge === '합산' ? '합산' : '개별'), merge = mg[0], setMerge = mg[1];
     var mw = useState(rv.mergeWith || (props.siblings[0] && props.siblings[0].id) || ''), mergeWith = mw[0], setMergeWith = mw[1];
     var r = useState(''), reason = r[0], setReason = r[1];
@@ -3647,7 +3755,7 @@ ol.lms-list { list-style: decimal; }
       setMsg(null); ask.show();
     }
     async function doSave() {
-      var path = 'partners/' + d.partnerId + '/dealReviews/' + d.id, base = Object.assign({}, rv), type, result;
+      var path = 'partners/' + d.partnerId + '/dealReviews/' + d.id, base = {}, type, result;   // base: 이번에 바꾸는 항목만
       if (act === '등록 승인') { base.approvedAt = today(); base.status = '승인'; type = 'approve'; result = '보호 만료 ' + addDays(base.approvedAt, 90); }
       else if (act === '등록 반려') { base.status = '반려'; type = 'reject'; result = '반려'; }
       else if (act === '보호 기간 연장') { base.extended = true; type = 'extend'; result = '보호 만료 ' + addDays(rv.approvedAt, 180); }
@@ -3659,13 +3767,21 @@ ol.lms-list { list-style: decimal; }
       }
       setBusy(true);
       try {
-        await platform.db.doc(path).set(base);
-        await writeLog({ type: type, partnerId: d.partnerId, target: (props.partner || {}).company + ' · ' + d.customer, dealId: d.id, reason: reason.trim(), result: result });
+        if (!saved.current) {
+          var cur = await readOnce(path), was = cur || {};
+          if ((type === 'approve' || type === 'reject') && (was.approvedAt || was.status === '반려')) throw stale('다른 관리자가 이미 이 딜을 ' + (was.status === '반려' ? '반려' : '승인') + '했어요. 창을 닫고 다시 확인해 주세요.');
+          if (type === 'extend' && (!was.approvedAt || was.extended || was.status === '반려')) throw stale(was.extended ? '이미 보호 기간을 연장한 딜이에요.' : '승인된 딜만 연장할 수 있어요. 창을 닫고 다시 확인해 주세요.');
+          await patchDoc(path, base, cur);
+          saved.current = true;
+        }
+        await lg.log({ opId: opId, type: type, partnerId: d.partnerId, target: (props.partner || {}).company + ' · ' + d.customer, dealId: d.id, reason: reason.trim(), result: result });
         props.onClose();
       } catch (err) { setMsg(errText(err)); setBusy(false); }
     }
     var info = [['파트너', (props.partner || {}).company], ['고객사', d.customer + ' · ' + segLabel(d.segment)], ['제품', productLabel(d)], ['Timely AI', d.ai ? won(d.ai) + ' · 수수료율 ' + rateLabel(d) : '-'],
       ['Timely Router', d.router ? won(d.router) + ' · 수수료율 ' + routerRateLabel(d) : '-'], ['예상 계약 시점', d.close], ['단계', d.stage], ['메모', d.memo], ['보호 만료', d.protectEnd || '-']];
+    var lg = useLogRetry();
+    if (lg.stuck) return h(LogRetryModal, { lg: lg, title: d.customer + ' 딜', onDone: function () { props.onClose(); } });
     if (ask.open) return h(ConfirmModal, {
       title: d.customer + ' 딜을 처리할까요?', subTitle: act + (act === '동일 고객 합산 판단' ? ' · ' + merge : ''),
       items: [['파트너', (props.partner || {}).company], ['판단 근거', reason.trim()]],
@@ -3729,6 +3845,7 @@ ol.lms-list { list-style: decimal; }
     var r = useState(''), reason = r[0], setReason = r[1];
     var e = useState(null), msg = e[0], setMsg = e[1];
     var ask = useAsk();
+    var opId = useOpId(), newTeamId = useOpId('t');
     function set(k) { return function (v) { var n = Object.assign({}, f); n[k] = v; setF(n); }; }
     function changes() {
       var out = [];
@@ -3750,8 +3867,8 @@ ol.lms-list { list-style: decimal; }
       try {
         var now = new Date().toISOString(), name = f.name.trim();
         if (isNew) {
-          await platform.db.doc('teams/' + newId('t')).set({ name: name, desc: f.desc.trim(), rebateApprover: f.rebateApprover, active: true, createdAt: now, createdBy: platform.uid });
-          await writeLog({ type: 'team', target: name, reason: '팀 등록', result: '팀 등록' + (f.rebateApprover ? ' · 리베이트 승인 팀' : '') });
+          await platform.db.doc('teams/' + newTeamId).set({ name: name, desc: f.desc.trim(), rebateApprover: f.rebateApprover, active: true, createdAt: now, createdBy: platform.uid });
+          await lg.log({ opId: opId, type: 'team', target: name, reason: '팀 등록', result: '팀 등록' + (f.rebateApprover ? ' · 리베이트 승인 팀' : '') });
         } else {
           var ch = changes();
           await platform.db.doc('teams/' + t0.id).update({ name: name, desc: f.desc.trim(), rebateApprover: f.rebateApprover, active: f.active, updatedAt: now, updatedBy: platform.uid });
@@ -3759,11 +3876,13 @@ ol.lms-list { list-style: decimal; }
             var mem = c.staff.filter(function (a) { var t = c.teamOf(a.id); return t && t.id === t0.id; });
             for (var i = 0; i < mem.length; i++) await platform.db.doc('partners/' + mem[i].id + '/roles/team').update({ teamName: name });
           }
-          await writeLog({ type: 'team', target: t0.name, reason: reason.trim(), result: ch.join(' / ') });
+          await lg.log({ opId: opId, type: 'team', target: t0.name, reason: reason.trim(), result: ch.join(' / ') });
         }
         props.onClose(isNew ? '팀을 등록했어요: ' + name : '팀 정보를 고쳤어요: ' + name);
       } catch (err) { setMsg(errText(err)); }
     }
+    var lg = useLogRetry();
+    if (lg.stuck) return h(LogRetryModal, { lg: lg, title: f.name.trim(), onDone: function () { props.onClose('팀 정보를 저장했어요: ' + f.name.trim()); } });
     if (ask.open) return h(ConfirmModal, { title: isNew ? '팀을 등록할까요?' : '팀 정보를 고칠까요?', subTitle: f.name.trim(),
       items: isNew ? [['설명', f.desc.trim()], ['리베이트 승인 팀', f.rebateApprover ? '예' : '아니요']] : [['바뀌는 내용', changes().join(' / ')], ['변경 근거', reason.trim()]],
       note: '결정 기록에 남아요.', confirmLabel: isNew ? '등록하기' : '저장하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } });
@@ -3785,7 +3904,7 @@ ol.lms-list { list-style: decimal; }
     var r = useState(''), reason = r[0], setReason = r[1];
     var e = useState(null), msg = e[0], setMsg = e[1];
     var ask = useAsk();
-    var options = teamsActive(c.teams), next = c.teamById[teamId] || null;
+    var options = teamsActive(c.teams), next = c.teamById[teamId] || null, opId = useOpId();
     function save() {
       if (teamId === (cur ? cur.id : '')) { setMsg('바뀐 내용이 없어요.'); return; }
       if (!reason.trim()) { setMsg('근거를 적어 주세요. 결정 기록에 남아요.'); return; }
@@ -3794,10 +3913,12 @@ ol.lms-list { list-style: decimal; }
     async function doSave() {
       try {
         await platform.db.doc('partners/' + a.id + '/roles/team').set({ teamId: next ? next.id : null, teamName: next ? next.name : '', assignedAt: new Date().toISOString(), assignedBy: platform.uid });
-        await writeLog({ type: 'team', target: who, reason: reason.trim(), result: '소속 팀 ' + (cur ? cur.name : '없음') + ' → ' + (next ? next.name : '없음') });
+        await lg.log({ opId: opId, type: 'team', target: who, reason: reason.trim(), result: '소속 팀 ' + (cur ? cur.name : '없음') + ' → ' + (next ? next.name : '없음') });
         props.onClose((a.name || '직원') + '님의 소속 팀을 바꿨어요: ' + (cur ? cur.name : '없음') + ' → ' + (next ? next.name : '없음'));
       } catch (err) { setMsg(errText(err)); }
     }
+    var lg = useLogRetry();
+    if (lg.stuck) return h(LogRetryModal, { lg: lg, title: who, onDone: function () { props.onClose((a.name || '직원') + '님의 소속 팀을 바꿨어요.'); } });
     if (ask.open) return h(ConfirmModal, { title: '소속 팀을 바꿀까요?', subTitle: who, items: [['소속 팀', (cur ? cur.name : '없음') + ' → ' + (next ? next.name : '없음')], ['근거', reason.trim()]],
       note: '결정 기록에 남아요.', confirmLabel: '바꾸기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } });
     return h(T.Modal, { open: true, title: '소속 팀 지정', subTitle: who, size: 'md', headerClose: true, onClose: function () { props.onClose(null); } },
@@ -3826,11 +3947,11 @@ ol.lms-list { list-style: decimal; }
   }
   function rebateDecisionText(r) { return r.decision + (r.decision === '지급' && r.amount ? ' ' + wonFull(r.amount) : ''); }
   // 확정: 문서 id 가 기안 id 라 두 번 실행해도 파트너에게 같은 한 줄만 보인다.
-  async function finalizeRebate(req) {
+  async function finalizeRebate(req, lg) {
     var now = new Date().toISOString();
     await platform.db.doc('partners/' + req.partnerId + '/rebates/' + req.id).set({ at: now, period: req.period, decision: req.decision, amount: req.amount || 0, publicNote: req.publicNote || '', requestId: req.id });
     await platform.db.doc('rebateRequests/' + req.id).update({ status: 'finalized', finalizedAt: now, finalizedBy: platform.uid });
-    await writeLog({ type: 'rebate', partnerId: req.partnerId, target: req.company + ' · ' + req.period, reason: '승인 팀 전원 승인 (' + (req.required || []).map(teamName).join(', ') + ')',
+    await lg.log({ opId: 'lreb' + req.id + 'fin', type: 'rebate', partnerId: req.partnerId, target: req.company + ' · ' + req.period, reason: '승인 팀 전원 승인 (' + (req.required || []).map(teamName).join(', ') + ')',
       result: '확정 · ' + rebateDecisionText(req) + (req.publicNote ? ' · 공개 안내: ' + req.publicNote : '') });
   }
   function AdminRebates(props) {
@@ -3843,6 +3964,8 @@ ol.lms-list { list-style: decimal; }
     var b = useState(false), busy = b[0], setBusy = b[1];
     var o = useState(null), openId = o[0], setOpenId = o[1];
     var lm = useState(null), listMsg = lm[0], setListMsg = lm[1];
+    var lg = useLogRetry();
+    var di = useState(function () { return newId('r'); }), draftId = di[0], setDraftId = di[1];   // 기안 id. 저장에 성공하면 새로 만든다(다시 눌러도 같은 기안이 두 건 생기지 않게).
     function set(k) { return function (v) { var n = Object.assign({}, form); n[k] = v; setForm(n); }; }
     var ds = c.deals.filter(function (d) { return d.partnerId === pidEff; }), mt = metrics(ds);
     var ask = useAsk();
@@ -3860,13 +3983,13 @@ ol.lms-list { list-style: decimal; }
     async function doSave() {
       setBusy(true);
       try {
-        var id = newId('r'), now = new Date().toISOString(), company = (c.partnerById[pidEff] || {}).company || '';
+        var id = draftId, now = new Date().toISOString(), company = (c.partnerById[pidEff] || {}).company || '';
         await platform.db.doc('rebateRequests/' + id).set({ partnerId: pidEff, company: company, period: form.period.trim(), decision: form.decision, amount: amount, publicNote: form.note.trim(),
           checks: form.checks, qualitative: form.qualitative.trim(), metrics: { sales: mt.sales, closed: mt.closed, fee: mt.fee },
           required: approverTeams.map(function (t) { return { id: t.id, name: t.name }; }), status: 'pending', proposedAt: now, proposedBy: platform.uid });
-        await writeLog({ type: 'rebate', partnerId: pidEff, target: company + ' · ' + form.period.trim(), metrics: { sales: mt.sales, closed: mt.closed, fee: mt.fee },
+        await lg.log({ opId: 'lreb' + id + 'new', type: 'rebate', partnerId: pidEff, target: company + ' · ' + form.period.trim(), metrics: { sales: mt.sales, closed: mt.closed, fee: mt.fee },
           checks: form.checks, reason: form.qualitative.trim(), result: '기안 · ' + rebateDecisionText(draft) + ' · 승인 팀: ' + approverNames + (form.note.trim() ? ' · 공개 안내: ' + form.note.trim() : '') });
-        setForm({ period: '', checks: [], qualitative: '', decision: '지급', amount: '', note: '' });
+        setForm({ period: '', checks: [], qualitative: '', decision: '지급', amount: '', note: '' }); setDraftId(newId('r'));
         setMsg({ kind: 'ok', text: '리베이트를 기안했어요. 승인 팀(' + approverNames + ')이 모두 승인하면 확정되고 파트너 포털에 보여요.' });
       } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); }
       setBusy(false);
@@ -3881,6 +4004,8 @@ ol.lms-list { list-style: decimal; }
     return h(F, null,
       PageHead('리베이트 결정', '리베이트는 기안한 뒤 승인 팀이 모두 승인해야 확정돼요. 확정되면 파트너 포털에 결과와 공개 안내가 보여요. 정량 실적은 기안 시점 값으로 함께 기록돼요.'),
       teamNote,
+      lg.stuck ? h(LogRetryModal, { lg: lg, title: '리베이트 기안', onDone: function () {
+        setForm({ period: '', checks: [], qualitative: '', decision: '지급', amount: '', note: '' }); setDraftId(newId('r')); setMsg({ kind: 'ok', text: '리베이트를 기안하고 결정 기록을 남겼어요.' }); } }) : null,
       ask.open ? h(ConfirmModal, {
         title: '리베이트를 기안할까요?', subTitle: (c.partnerById[pidEff] || {}).company + ' · ' + form.period.trim(),
         items: [['결정안', rebateDecisionText(draft)], ['파트너 안내', form.note.trim()], ['정량 (현재)', '실적 ' + won(mt.sales) + ' / 계약 ' + mt.closed + '건'], ['승인 팀', approverNames]],
@@ -3932,19 +4057,23 @@ ol.lms-list { list-style: decimal; }
     }
     async function doAct() {
       try {
-        if (act === 'finalize') { await finalizeRebate(req); props.onClose('리베이트를 확정했어요. 파트너 포털에 결과가 보여요.'); return; }
-        var now = new Date().toISOString();
-        await platform.db.doc('rebateRequests/' + req.id + '/approvals/' + my.id).set({ teamId: my.id, teamName: my.name, decision: act === 'approve' ? 'approved' : 'rejected', by: platform.uid, at: now, comment: comment.trim() });
+        if (act === 'finalize') { await finalizeRebate(req, lg); props.onClose('리베이트를 확정했어요. 파트너 포털에 결과가 보여요.'); return; }
+        var now = new Date().toISOString(), apath = 'rebateRequests/' + req.id + '/approvals/' + my.id, mine = await readOnce(apath);
+        if (mine && mine.by !== platform.uid) throw stale('같은 팀의 다른 사람이 이미 처리했어요. 창을 닫고 내용을 확인해 주세요.');
+        if (mine && (mine.decision === 'approved') !== (act === 'approve')) throw stale('이미 ' + (mine.decision === 'approved' ? '승인' : '반려') + '으로 처리한 건이에요.');
+        if (!mine) await platform.db.doc(apath).set({ teamId: my.id, teamName: my.name, decision: act === 'approve' ? 'approved' : 'rejected', by: platform.uid, at: now, comment: comment.trim() });
         if (act === 'reject') {
           await platform.db.doc('rebateRequests/' + req.id).update({ status: 'rejected', rejectedAt: now, rejectedBy: platform.uid });
-          await writeLog({ type: 'rebate', partnerId: req.partnerId, target: target, reason: comment.trim(), result: my.name + ' 반려 · ' + rebateDecisionText(req) });
+          await lg.log({ opId: 'lreb' + req.id + my.id, type: 'rebate', partnerId: req.partnerId, target: target, reason: comment.trim(), result: my.name + ' 반려 · ' + rebateDecisionText(req) });
           props.onClose(my.name + ' 이름으로 반려했어요. 이 기안은 닫혔고, 다시 진행하려면 새로 기안해야 해요.'); return;
         }
-        await writeLog({ type: 'rebate', partnerId: req.partnerId, target: target, reason: comment.trim() || '의견 없음', result: my.name + ' 승인 · ' + rebateDecisionText(req) });
-        if (!leftAfterMine.length) { await finalizeRebate(req); props.onClose(my.name + ' 승인으로 승인이 모두 끝나 리베이트를 확정했어요. 파트너 포털에 결과가 보여요.'); }
+        await lg.log({ opId: 'lreb' + req.id + my.id, type: 'rebate', partnerId: req.partnerId, target: target, reason: comment.trim() || '의견 없음', result: my.name + ' 승인 · ' + rebateDecisionText(req) });
+        if (!leftAfterMine.length) { await finalizeRebate(req, lg); props.onClose(my.name + ' 승인으로 승인이 모두 끝나 리베이트를 확정했어요. 파트너 포털에 결과가 보여요.'); }
         else props.onClose(my.name + ' 이름으로 승인했어요. 남은 승인 팀: ' + leftAfterMine.map(teamName).join(', '));
       } catch (err) { setMsg(errText(err)); }
     }
+    var lg = useLogRetry();
+    if (lg.stuck) return h(LogRetryModal, { lg: lg, title: target, onDone: function () { props.onClose('처리한 내용의 결정 기록을 남겼어요.'); } });
     if (ask.open) return h(ConfirmModal, {
       title: act === 'finalize' ? '리베이트를 확정할까요?' : act === 'approve' ? my.name + ' 이름으로 승인할까요?' : my.name + ' 이름으로 반려할까요?', subTitle: target,
       items: [['결정안', rebateDecisionText(req)], [act === 'reject' ? '반려 사유' : '의견', comment.trim()],
