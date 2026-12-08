@@ -205,6 +205,10 @@ ol.lms-list { list-style: decimal; }
   .section { padding-block: 40px; }
   .hero { padding-block: 40px; }
   .nav .nav-link.secondary, .brand-text { display: none; }
+  .topbar .wrap { gap: 6px; }
+  .nav { gap: 0; }
+  .nav-link { padding: 8px 6px; font-size: 13px; }
+  .brand-logo img { height: 20px !important; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -317,6 +321,11 @@ ol.lms-list { list-style: decimal; }
 
   /* ───────── 플랫폼 연결: db(공유 저장소)·user(보는 사람) ───────── */
   var platform = { ready: false, db: null, user: null, uid: null, canEdit: false, isOwner: false, listeners: [] };
+  // 작성 중인 화면(신청서, 견적서)이 저장하지 않은 내용이 있다고 알려 두는 자리. 다른 화면으로 가기 전에 한 번 묻는다.
+  var leaveGuard = { dirty: false };
+  function useLeaveGuard(dirty) {
+    useEffect(function () { leaveGuard.dirty = !!dirty; return function () { leaveGuard.dirty = false; }; }, [dirty]);
+  }
   function usePlatform() {
     var s = useState(platform.ready ? 1 : 0), set = s[1];
     useEffect(function () {
@@ -479,7 +488,14 @@ ol.lms-list { list-style: decimal; }
   function productLabel(d) { return [d.ai ? 'Timely AI' : '', d.router ? 'Timely Router' : ''].filter(Boolean).join(' + '); }
   function dealStatus(d) {
     if (d.review.status === '반려') return { text: '반려', theme: 'red' };
-    if (d.review.approvedAt) return { text: d.aiRate === null ? '승인 · 별도 협의' : '승인', theme: 'green' };
+    if (d.review.approvedAt) {
+      var base = d.aiRate === null ? '승인 · 별도 협의' : '승인';
+      // 계약 완료 전인 딜은 보호 기간이 끝났거나 2주 안에 끝나면 알려 준다.
+      var left = d.protectEnd && d.stage !== '계약 완료' ? Math.round((new Date(d.protectEnd + 'T00:00:00Z') - new Date(today() + 'T00:00:00Z')) / 86400000) : null;
+      if (left != null && left < 0) return { text: '승인 · 보호 만료', theme: 'gray' };
+      if (left != null && left <= 14) return { text: base + ' · 보호 ' + (left === 0 ? '오늘까지' : left + '일 남음'), theme: 'yellow' };
+      return { text: base, theme: 'green' };
+    }
     return { text: '검토 중', theme: 'yellow' };
   }
   // 실적: 본사가 승인한 딜 가운데 "계약 완료"인 것만 센다. 반려된 딜은 어디에도 넣지 않는다.
@@ -615,10 +631,13 @@ ol.lms-list { list-style: decimal; }
   function isStaffEmail(email) { return /^[^@\s]+@timely\.kr$/.test(String(email || '').trim().toLowerCase()); }
   function pwError(pw) {
     if (!pw || pw.length < 8) return '비밀번호는 8자 이상이어야 해요.';
+    if (/\s/.test(pw)) return '비밀번호에 공백은 쓸 수 없어요.';
     if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw) || !/[^A-Za-z0-9]/.test(pw)) return '영문, 숫자, 특수문자를 모두 넣어 주세요.';
     return null;
   }
   function phoneOk(v) { return /^01[016789]-?\d{3,4}-?\d{4}$/.test(String(v || '').trim()); }
+  function telOk(v) { return /^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(String(v || '').trim()); }   // 휴대폰과 일반 전화
+  function biznoOk(v) { return /^\d{3}-?\d{2}-?\d{5}$/.test(String(v || '').trim()); }
   function normPhone(v) { return String(v || '').replace(/\D/g, ''); }
   function maskEmail(email) {
     var parts = String(email).split('@'), id = parts[0];
@@ -683,7 +702,7 @@ ol.lms-list { list-style: decimal; }
     if (!auth.ready) return h('div', { className: 'wrap section' }, P('body-md-regular muted', '불러오는 중이에요.'));
     if (!p.db || !p.uid) return h('div', { className: 'wrap section stack' }, PageHead(props.title), h(Unavailable));
     if (auth.user) return props.children(auth.user);
-    return h(AuthShell, { title: props.title + '은(는) 로그인 후 쓸 수 있어요', desc: '회사 이메일 계정으로 로그인해 주세요. 계정이 없으면 회사 이메일로 가입할 수 있어요. 타임리 직원은 @' + STAFF_DOMAIN + ' 메일로 가입해 주세요.' },
+    return h(AuthShell, { title: josa(props.title, '은', '는') + ' 로그인 후 쓸 수 있어요', desc: '회사 이메일 계정으로 로그인해 주세요. 계정이 없으면 회사 이메일로 가입할 수 있어요. 타임리 직원은 @' + STAFF_DOMAIN + ' 메일로 가입해 주세요.' },
       h('div', { className: 'stack-s' },
         h(T.Button, { variant: 'primaryFilled', className: 'w-full', onClick: function () { afterLogin = props.next; props.go('login'); } }, '로그인'),
         h(T.Button, { variant: 'grayScaleOutline', className: 'w-full', onClick: function () { afterLogin = props.next; props.go('signup'); } }, '회원가입')));
@@ -919,7 +938,7 @@ ol.lms-list { list-style: decimal; }
   }
 
   /* ───────── 공식 파트너 배지 ─────────
-     타임리 로고(디자인 시스템)와 브랜드 보라로 등급별 배지를 그려 PNG로 만든다. 등급에 따라 바탕이 달라진다. */
+     공식 타임리 로고(상단 바에 그린 logo-timely)와 브랜드 보라로 등급별 배지를 그려 PNG로 만든다. 등급에 따라 바탕이 달라진다. */
   var BADGES = {}, badgeListeners = [], badgeStarted = false;
   function drawBadge(tier, logo) {
     var solid = tier === 'Premier', soft = tier === 'Advanced';
@@ -969,7 +988,7 @@ ol.lms-list { list-style: decimal; }
   }
   function BadgeImg(props) {
     var src = useBadges()[props.tier];
-    return src ? h('img', { className: 'pbadge', src: src, style: { height: props.height || 48 }, alt: 'TimelyAI Official Partner ' + props.tier + ' 배지' }) : null;
+    return src ? h('img', { className: 'pbadge', src: src, style: { height: props.height || 48 }, alt: 'Timely Official Partner ' + props.tier + ' 배지' }) : null;
   }
   async function saveBadgeFile(tier) {
     var src = BADGES[tier], dl = null;
@@ -978,7 +997,7 @@ ol.lms-list { list-style: decimal; }
     if (!dl) return { kind: 'danger', text: '이 화면에서는 파일을 저장할 수 없어요.' };
     var bin = atob(src.split(',')[1]), bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    try { await dl.save({ filename: 'timelyai-official-partner-' + tier.toLowerCase() + '.png', data: new Blob([bytes], { type: 'image/png' }) }); return { kind: 'ok', text: '배지 이미지를 저장했어요.' }; }
+    try { await dl.save({ filename: 'timely-official-partner-' + tier.toLowerCase() + '.png', data: new Blob([bytes], { type: 'image/png' }) }); return { kind: 'ok', text: '배지 이미지를 저장했어요.' }; }
     catch (e) { return e && e.code === 'declined' ? null : { kind: 'danger', text: '파일을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' }; }
   }
   function PartnerBadgeBox(props) {
@@ -1001,8 +1020,8 @@ ol.lms-list { list-style: decimal; }
     return h('header', { className: 'topbar' },
       h('div', { className: 'wrap' },
         h('button', { className: 'brand', 'aria-label': 'Timely Partner Network 홈', onClick: function () { props.go('home'); } },
-          h('span', { className: 'brand-logo logo-light', 'aria-hidden': 'true' }, h(T.Icon, { name: 'IconExtraLogov3Black', size: 24, alt: '' })),
-          h('span', { className: 'brand-logo logo-dark', 'aria-hidden': 'true' }, h(T.Icon, { name: 'IconExtraLogov3White', size: 24, alt: '' })),
+          h('span', { className: 'brand-logo logo-light', 'aria-hidden': 'true' }, h('img', { src: svgSrc(TIMELY_LOGO_SVG), alt: '' })),
+          h('span', { className: 'brand-logo logo-dark', 'aria-hidden': 'true' }, h('img', { src: svgSrc(TIMELY_LOGO_SVG.replace(/fill="black"/g, 'fill="white"')), alt: '' })),
           h('span', { className: 'body-lg-medium muted brand-text' }, 'Partner Network')),
         h('nav', { className: 'nav body-md-medium', 'aria-label': '주요 메뉴' }, items.map(function (it) {
           return h('button', { key: it[0], className: 'nav-link ' + (it[2] || ''), 'aria-current': props.view === it[0] ? 'page' : null, onClick: function () { props.go(it[0]); } }, it[1]);
@@ -1020,7 +1039,7 @@ ol.lms-list { list-style: decimal; }
       ['딜 등록 보호', '승인된 딜은 90일간 보호해요. 진행 증빙이 있으면 한 번 연장해 최대 180일까지 보호해요.'],
       ['공동 영업', 'Advanced 등급부터 타임리 영업·기술 담당자와 함께 고객을 만나요.'],
       ['교육·인증', '세일즈·기술 인증 과정을 마치면 파트너 등급 요건에 반영돼요.'],
-      ['데모·PoC 지원', '고객 시연용 Timely AI 환경과 Router PoC 크레딧을 드려요.'],
+      ['데모·PoC 지원', '고객 시연용 데모 환경을 드려요. Advanced 등급부터는 PoC 크레딧도 드려요.'],
       ['공동 마케팅', 'Premier 등급은 공동 사업계획과 마케팅 개발 기금(MDF)을 지원받아요.']
     ];
     var steps = [
@@ -1057,7 +1076,7 @@ ol.lms-list { list-style: decimal; }
         h('div', { className: 'stack-s' }, P('body-md-bold eyebrow', '판매 제품'), h('h2', { className: 'head-lg title', style: { margin: 0 } }, '하나의 프로그램으로 두 제품을 다뤄요')),
         h('div', { className: 'grid-2' },
           h('div', { className: 'box stack-s' }, h('div', null, h(T.Badge, { theme: 'primary' }, 'AI 플랫폼')), P('head-sm-bold', 'Timely AI'),
-            P('body-md-regular muted', '일반기업, 공공기관, 공기업이 도입해 구성원과 국민 같은 최종 사용자에게 AI 서비스를 제공하는 플랫폼이에요. 일반기업, 공공기관, 공기업에 공급하고, 개인 사용자에게도 직접 제공해요.')),
+            P('body-md-regular muted', '일반기업, 공공기관, 공기업이 도입해 구성원과 국민 같은 최종 사용자에게 AI 서비스를 제공하는 플랫폼이에요. 개인 사용자에게도 직접 제공해요.')),
           h('div', { className: 'box stack-s' }, h('div', null, h(T.Badge, { theme: 'blue' }, 'LLM 라우터')), P('head-sm-bold', 'Timely Router'),
             P('body-md-regular muted', '여러 LLM을 하나의 API로 연결해 쓰는 서비스예요. AI를 대규모로 쓰는 고객의 모델 선택과 비용, 운영 관리를 단순하게 만들어요.'))),
         h('div', { className: 'stack-s', style: { marginTop: 16 } }, P('body-md-bold eyebrow', '파트너 혜택'), h('h2', { className: 'head-lg title', style: { margin: 0 } }, '파트너가 받는 지원')),
@@ -1142,16 +1161,18 @@ ol.lms-list { list-style: decimal; }
     var m = useState(null), msg = m[0], setMsg = m[1];
     var b = useState(false), busy = b[0], setBusy = b[1];
     var loadedKey = useState(null), lk = loadedKey[0], setLk = loadedKey[1];
+    var baseJson = React.useRef(null);   // 불러왔을 때(또는 마지막으로 낸 뒤)의 내용. 이것과 달라졌으면 작성 중으로 본다.
     var dn = useState(null), done = dn[0], setDone = dn[1];
     var ask = useAsk();
 
     useEffect(function () {
-      if (mine.data && lk !== 'loaded') { setF(Object.assign({}, EMPTY_APP, mine.data)); setLk('loaded'); }
+      if (mine.data && lk !== 'loaded') { var init = Object.assign({}, EMPTY_APP, mine.data); setF(init); baseJson.current = JSON.stringify(init); setLk('loaded'); }
       else if (!mine.loading && !mine.data && lk !== 'prefilled' && lk !== 'loaded') {
-        var u = props.user; setF(Object.assign({}, EMPTY_APP, { name: u.name, email: u.email, phone: u.phone, company: u.company })); setLk('prefilled');
+        var u = props.user, pre = Object.assign({}, EMPTY_APP, { name: u.name, email: u.email, phone: u.phone, company: u.company }); setF(pre); baseJson.current = JSON.stringify(pre); setLk('prefilled');
       }
     }, [mine.data, mine.loading]);
     function set(k) { return function (v) { var n = Object.assign({}, f); n[k] = v; setF(n); }; }
+    useLeaveGuard(baseJson.current != null && !done && JSON.stringify(f) !== baseJson.current);
 
     var canSave = !!(p.db && p.uid);
     var approved = partner.data && partner.data.status === 'approved';
@@ -1159,8 +1180,12 @@ ol.lms-list { list-style: decimal; }
     async function submit(ev) {
       ev.preventDefault();
       var next = {};
-      REQUIRED.forEach(function (r) { var v = f[r[0]]; if (!v || (Array.isArray(v) && !v.length)) next[r[0]] = r[1] + '을(를) 입력해 주세요.'; });
+      REQUIRED.forEach(function (r) { var v = f[r[0]]; if (!v || (Array.isArray(v) && !v.length)) next[r[0]] = josa(r[1], '을', '를') + ' 입력해 주세요.'; });
+      REQUIRED.forEach(function (r) { var v = f[r[0]]; if (typeof v === 'string' && v && !v.trim()) next[r[0]] = josa(r[1], '을', '를') + ' 입력해 주세요.'; });   // 공백만 넣은 경우
       if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) next.email = '이메일 형식을 확인해 주세요.';
+      if (f.trainingEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.trainingEmail.trim())) next.trainingEmail = '이메일 형식을 확인해 주세요.';
+      if (f.phone && !next.phone && !telOk(f.phone)) next.phone = '연락처를 확인해 주세요. (예: 010-1234-5678)';
+      if (f.bizno && !next.bizno && !biznoOk(f.bizno)) next.bizno = '사업자등록번호 10자리를 확인해 주세요. (예: 123-45-67890)';
       if (f.hasLegalName && !f.legalName) next.legalName = '법인명을 입력해 주세요.';
       if (!f.agreeTerms || !f.agreePrivacy) next.agree = '필수 동의 항목에 동의해 주세요.';
       setErrs(next);
@@ -1179,6 +1204,7 @@ ol.lms-list { list-style: decimal; }
         if (pr && (pr.status === 'hold' || pr.status === 'rejected')) body.resubmittedAt = now;   // 보류·반려 뒤 다시 낸 신청서는 본사 검토 대기로 올라간다
         await p.db.doc('applications/' + p.uid).set(body);
         setMsg(null);
+        baseJson.current = JSON.stringify(f); leaveGuard.dirty = false;
         setDone(mine.data ? 'edit' : 'new');
       } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); }
       setBusy(false);
@@ -1228,7 +1254,7 @@ ol.lms-list { list-style: decimal; }
             h(Field, { label: '직함', required: true, error: !!errs.title, help: errs.title }, h(Input, { id: 'f-title', value: f.title, onValue: set('title'), placeholder: '사업개발팀장', error: !!errs.title })),
             h(Field, { label: '회사 이메일', required: true, error: !!errs.email, help: errs.email }, h(Input, { id: 'f-email', type: 'email', value: f.email, onValue: set('email'), placeholder: 'name@company.co.kr', error: !!errs.email })),
             h(Field, { label: '연락처', required: true, error: !!errs.phone, help: errs.phone }, h(Input, { id: 'f-phone', type: 'tel', value: f.phone, onValue: set('phone'), placeholder: '010-0000-0000', error: !!errs.phone })),
-            h(Field, { label: '교육·인증용 이메일', full: true, help: '교육과 인증 이력을 받을 이메일이에요. 비워 두면 회사 이메일을 써요.' }, h(Input, { id: 'f-temail', type: 'email', value: f.trainingEmail, onValue: set('trainingEmail') })))),
+            h(Field, { label: '교육·인증용 이메일', full: true, error: !!errs.trainingEmail, help: errs.trainingEmail || '교육과 인증 이력을 받을 이메일이에요. 비워 두면 회사 이메일을 써요.' }, h(Input, { id: 'f-temail', type: 'email', error: !!errs.trainingEmail, value: f.trainingEmail, onValue: set('trainingEmail') })))),
         h('div', { className: 'form-section' },
           P('head-sm-bold', '회사 정보'),
           h('div', { className: 'form-grid' },
@@ -1255,7 +1281,8 @@ ol.lms-list { list-style: decimal; }
           h('div', { className: 'stack-s' },
             h(T.Checkbox, { checked: f.agreeTerms, onChange: set('agreeTerms'), suffix: h('span', { className: 'body-md-regular' }, '[필수] 타임리 파트너 프로그램 약관에 회사를 대표해 동의해요.') }),
             h(T.Checkbox, { checked: f.agreePrivacy, onChange: set('agreePrivacy'), suffix: h('span', { className: 'body-md-regular' }, '[필수] 파트너 심사를 위한 개인정보 수집·이용에 동의해요.') }),
-            errs.agree ? P('body-sm-regular', errs.agree) : null),
+            errs.agree ? h('p', { className: 'body-sm-regular', role: 'alert', style: { color: 'var(--color-text-danger)' } }, errs.agree) : null),
+          msg && msg.kind === 'danger' ? h(Notice, { kind: 'danger' }, msg.text) : null,   // 제출 버튼 바로 위에도 보여 준다(폼이 길어 위쪽 안내가 안 보인다)
           h('div', { className: 'row' },
             h(T.Button, { variant: 'primaryFilled', type: 'submit', pending: busy, disabled: !canSave || busy }, mine.data ? '신청서 다시 내기' : '신청서 내기'),
             h(T.Button, { variant: 'grayScaleOutline', type: 'button', onClick: function () { props.go('home'); } }, '취소')))))));
@@ -1283,8 +1310,10 @@ ol.lms-list { list-style: decimal; }
   }
   function infoErrors(f, hq) {
     var errs = {};
-    INFO_REQUIRED.concat(hq ? INFO_HQ_REQUIRED : []).forEach(function (k) { var v = f[k]; if (!v || (Array.isArray(v) && !v.length)) errs[k] = INFO_LABEL[k] + '을(를) 입력해 주세요.'; });
+    INFO_REQUIRED.concat(hq ? INFO_HQ_REQUIRED : []).forEach(function (k) { var v = f[k]; if (!v || (Array.isArray(v) && !v.length)) errs[k] = josa(INFO_LABEL[k], '을', '를') + ' 입력해 주세요.'; });
     ['email', 'trainingEmail'].forEach(function (k) { if (f[k] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f[k])) errs[k] = '이메일 형식을 확인해 주세요.'; });
+    if (f.phone && !errs.phone && !telOk(f.phone)) errs.phone = '연락처를 확인해 주세요. (예: 010-1234-5678)';
+    if (hq && f.bizno && !errs.bizno && !biznoOk(f.bizno)) errs.bizno = '사업자등록번호 10자리를 확인해 주세요. (예: 123-45-67890)';
     if (hq && f.hasLegalName && !f.legalName) errs.legalName = '법인명을 입력해 주세요.';
     return errs;
   }
@@ -1476,8 +1505,8 @@ ol.lms-list { list-style: decimal; }
         var s = dealStatus(d);
         return h('tr', { key: d.id },
           h(T.TD, null, d.customer), h(T.TD, null, segLabel(d.segment)), h(T.TD, null, productLabel(d)),
-          h(T.TD, null, h('span', { className: 'num' }, d.ai ? won(d.ai) : '-')), h(T.TD, null, h('span', { className: 'num' }, rateLabel(d))),
-          h(T.TD, null, h('span', { className: 'num' }, d.router ? won(d.router) : '-')), h(T.TD, null, h('span', { className: 'num' }, routerRateLabel(d))),
+          h(T.TD, null, h('span', { className: 'num' }, d.ai ? won(d.ai) + ' · ' + rateLabel(d) : '-')),
+          h(T.TD, null, h('span', { className: 'num' }, d.router ? won(d.router) + ' · ' + routerRateLabel(d) : '-')),
           h(T.TD, null, d.mergeLabel),
           h(T.TD, null, editable
             ? h('select', { className: 'native', style: { width: 120, height: 32 }, value: d.stage, 'aria-label': d.customer + ' 진행 단계',
@@ -1492,7 +1521,7 @@ ol.lms-list { list-style: decimal; }
           h(T.TD, null, h('span', { className: 'num' }, d.protectEnd ? d.protectEnd + (d.review.extended ? ' (연장)' : '') : '-')));
       });
     }
-    var dealCols = ['고객사', '고객 유형', '제품', 'AI 금액', 'AI 수수료율', 'Router 금액', 'Router 수수료율', '동일 고객 합산', '단계', '등록 상태', '보호 만료'];
+    var dealCols = ['고객사', '고객 유형', '제품', 'AI 금액 · AI 수수료율', 'Router 금액 · Router 수수료율', '동일 고객 합산', '단계', '등록 상태', '보호 만료'];
 
     var body;
     if (tab === '대시보드') {
@@ -1518,7 +1547,7 @@ ol.lms-list { list-style: decimal; }
     } else if (tab === '고객사 진행') {
       body = h(PortalCustomers, { uid: uid, quotes: quotes, onNewQuote: openNewQuote, onShowQuotes: function (c) { setQuoteQuery(c.name); setTab('견적서'); } });
     } else if (tab === '견적서') {
-      body = h(PortalQuotes, { quotes: quotes, initialQuery: quoteQuery, onNew: openNewQuote, onEdit: openEditQuote, onView: function (d, i) { openIssued(d, i, false); }, onCopy: openCopyQuote });
+      body = h(PortalQuotes, { uid: uid, quotes: quotes, initialQuery: quoteQuery, onNew: openNewQuote, onEdit: openEditQuote, onView: function (d, i) { openIssued(d, i, false); }, onCopy: openCopyQuote });
     } else if (tab === '리베이트') {
       body = h(F, null,
         P('body-md-regular muted', '리베이트는 본사가 정량 실적과 정성 평가를 함께 보고 결정해요. 이 화면에는 결정 결과만 보여요.'),
@@ -1548,14 +1577,21 @@ ol.lms-list { list-style: decimal; }
         h('div', { className: 'stack-s' }, P('head-sm-bold', '수수료율과 등급 보너스'), P('body-md-regular muted', '영업 이관 수수료율은 모든 파트너에게 같은 고정 요율이에요. 타임리가 고객 대금을 받은 뒤 수금액에 적용해요. 같은 고객의 딜을 합산할지는 본사가 판단해요.')),
         h('div', { style: { maxWidth: 560 } }, h(PricingTable, { pricing: pricingOf(partner) })),
         h(Notice, { title: '연간 등급 보너스' }, (TIER_BONUS[partner.tier] ? '지금 ' + partner.tier + ' 등급이라 연간 수금액의 ' + TIER_BONUS[partner.tier] + '%를 연 1회 더 받아요.' : '지금 등급(' + (partner.tier || 'Registered') + ')에는 등급 보너스가 없어요.') +
-          ' 등급별 보너스율은 ' + tierBonusText() + '이고, 딜 수수료율은 등급과 상관없이 같아요. 대상 기간과 대상 금액 같은 세부 기준은 정하는 중이에요.'),
-        auth.user ? h(StaffAccountBox, { uid: uid, user: auth.user, partner: true }) : null);
+          ' 등급별 보너스율은 ' + tierBonusText() + '이고, 딜 수수료율은 등급과 상관없이 같아요. 대상 기간과 대상 금액 같은 세부 기준은 정하는 중이에요.' +
+          (function () {   // 세부 기준이 정해지기 전의 어림값: 최근 12개월에 본사가 기록한 수금액 × 지금 등급의 보너스율
+            var rate = TIER_BONUS[partner.tier] || 0, from = yearAgo();
+            if (!rate) return '';
+            var got = custRevQ.rows.reduce(function (a, r) { return a + (r.collected && String(r.collected.date || '') >= from ? Number(r.collected.amount) || 0 : 0); }, 0);
+            return ' 최근 12개월 수금액 ' + won(got) + '으로 어림하면 ' + won(Math.round(got * rate / 100)) + '이에요(확정 금액이 아니에요).';
+          })()),
+        auth.user ? h(StaffAccountBox, { uid: uid, user: auth.user, partner: true }) : null,
+        auth.user ? h(PasswordBox, { uid: uid }) : null);
     }
 
     var stageModal = stageAsk.open && pendingStage ? h(ConfirmModal, {
       title: pendingStage.value === '계약 완료' ? '계약 완료로 바꿀까요?' : '계약 완료를 취소할까요?',
       subTitle: pendingStage.deal.customer + ' · ' + pendingStage.deal.stage + ' → ' + pendingStage.value,
-      note: pendingStage.value === '계약 완료' ? '타임리와 고객의 계약이 체결된 뒤에 바꿔 주세요. 판매 실적과 등급 진행률에 바로 반영돼요.' : '판매 실적과 등급 진행률에서 빠져요.',
+      note: pendingStage.value === '계약 완료' ? '타임리와 고객의 계약이 체결된 뒤에 바꿔 주세요. 본사가 승인한 딜이면 판매 실적(최근 12개월)과 등급 진행률에 반영되고, 승인 전이면 승인된 뒤에 반영돼요.' : '판매 실적과 등급 진행률에서 빠져요.',
       confirmLabel: '바꾸기', busy: stageAsk.busy, onCancel: function () { stageAsk.hide(); setPendingStage(null); },
       onConfirm: function () { stageAsk.run(function () { return saveStage(pendingStage.deal, pendingStage.value).catch(function () {}); }).then(function () { setPendingStage(null); }); }
     }) : null;
@@ -1586,6 +1622,10 @@ ol.lms-list { list-style: decimal; }
   var LMS_TRACK = { required: ['필수', 'red'], sales: ['세일즈 인증', 'primary'], tech: ['기술 인증', 'blue'], practice: ['실무', 'gray'] };
   var LMS_FILTERS = [['all', '전체'], ['required', '필수'], ['cert', '인증 과정'], ['practice', '실무']];
   // 수료증 로고: 공식 브랜드 에셋(logo-timely.svg). 여백만 줄였고(viewBox) path는 그대로다.
+  // 상단 바·배지·수료증: 공식 브랜드 에셋 logo-timely.svg(두 제품을 함께 다루는 프로그램이라 회사 로고). 견적서의 "타임리 AI 로고": logo-timely-ai.svg.
+  // 둘 다 여백만 줄였고(viewBox) path는 그대로다. 어두운 바탕에는 fill만 흰색으로 바꾼 사본을 쓴다.
+  function svgSrc(svg) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }
+  var TIMELY_AI_LOGO_SVG = '<svg width="544.235" height="111.048" viewBox="40 52.7207 544.235 111.048" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_557_10)"><path d="M434.299 80.216C439.743 94.1491 446.709 110.251 452.154 124.784H452.661C458.474 110.205 464.426 94.3798 470.516 80.216H482.42L445.833 163.169H434.575L446.986 135.671L422.395 80.216H434.299ZM367.408 78.4183C382.495 78.4183 392.598 88.4304 394.398 102.087V113.482H355.136V113.528C351.214 113.528 348.539 114.267 348.538 117.957C348.538 124.923 356.75 132.26 368.654 132.26C380.557 132.26 388.032 127.461 391.815 123.032H392.091L391.953 132.906C388.676 136.458 380.557 142.132 368.146 142.132C349.923 142.132 336.866 129.353 336.865 110.345C336.865 91.3373 349.923 78.4186 367.408 78.4183ZM205.506 69.1956H183.797V140.385H172.632V69.1956H146.058V59.3232H205.506V69.1956ZM415.796 140.385H405.046V59.3232H415.796V140.385ZM583.735 140.385H572.571V57.4307H583.735V140.385ZM225.345 140.381H214.595V80.218H225.345V140.381ZM306.028 78.7417C319.591 78.7417 327.435 88.3845 327.436 104.947L327.297 104.901V140.381H316.547V107.947C316.547 92.3528 310.965 87.8305 303.259 87.8305C296.062 87.8306 289.095 94.4289 289.095 109.608V140.381H278.346V107.947C278.346 92.353 272.902 87.8307 265.198 87.8305C258.001 87.8306 251.033 94.4289 251.033 109.608V140.381H240.283V80.218H248.634L249.649 90.8759C252.186 85.0627 258.277 78.7419 268.011 78.7417C277.745 78.7417 284.205 84.0475 287.019 91.7981C289.28 85.616 295.647 78.7419 306.028 78.7417ZM563.794 140.15V140.381H551.106L542.479 120.264H508.153L499.525 140.381H486.747V140.15L524.255 58.4419H526.7L563.794 140.15ZM525.315 78.3264C521.025 88.8454 515.95 100.472 511.383 110.991H539.249L525.593 78.3264H525.315ZM366.67 87.9683C354.998 87.9684 348.446 96.1813 347.662 108.084C349.322 106.424 352.09 105.177 356.657 105.177H383.878C383.878 95.95 377.557 87.9684 366.67 87.9683ZM219.946 52.7207C224.237 52.7207 227.559 55.7661 227.56 59.6876C227.559 63.6091 224.283 66.7922 219.946 66.7922C215.61 66.792 212.473 63.609 212.472 59.6876C212.473 55.7662 215.657 52.7209 219.946 52.7207Z" fill="black"/><path d="M117 102.725C117 103.68 116.225 104.455 115.27 104.455H95.8936C95.5204 104.455 95.1574 104.575 94.8585 104.799L76.1772 118.745C75.5102 119.243 75.8624 120.304 76.6948 120.304H87.1058C88.0614 120.304 88.8361 121.079 88.8361 122.034V139.448C88.8361 140.404 88.0614 141.178 87.1058 141.178H66.154C65.1984 141.178 64.4237 140.404 64.4237 139.448V121.169C64.4237 120.624 64.6799 120.112 65.1153 119.785L85.7203 104.321C86.1557 103.994 86.4119 103.482 86.4119 102.937V83.7644C86.4119 82.8087 85.6373 82.0341 84.6817 82.0341H41.7303C40.7747 82.0341 40 81.2595 40 80.3039V61.7303C40 60.7747 40.7747 60 41.7303 60H69.9817C70.537 60 71.0585 60.2665 71.3838 60.7164L86.2807 81.3177C86.606 81.7676 87.1275 82.0341 87.6829 82.0341H115.27C116.225 82.0341 117 82.8087 117 83.7644V102.725Z" fill="black"/></g><defs><clipPath id="clip0_557_10"><rect width="544.235" height="111.048" fill="white" transform="translate(40 52.7207)"/></clipPath></defs></svg>';
   var TIMELY_LOGO_SVG = '<svg width="443.191" height="109.047" viewBox="40 52.8789 443.191 109.047" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_557_6)"><path d="M434.299 79.8026C439.743 93.4455 446.71 109.212 452.155 123.443H452.661C458.474 109.167 464.427 93.6713 470.517 79.8026H482.42L445.833 161.029H434.576L446.987 134.103L422.396 79.8026H434.299ZM367.409 78.0412C382.495 78.0413 392.599 87.8444 394.398 101.216V112.374H355.136V112.419C351.215 112.419 348.538 113.143 348.538 116.756C348.539 123.577 356.751 130.761 368.655 130.761C380.557 130.761 388.031 126.063 391.815 121.726H392.091L391.953 131.393C388.676 134.872 380.556 140.428 368.146 140.428C349.923 140.428 336.867 127.914 336.866 109.303C336.866 90.6907 349.924 78.0415 367.409 78.0412ZM205.507 69.0089H183.797V138.714H172.632V69.0089H146.058V59.3417H205.507V69.0089ZM415.796 138.714H405.046V59.3417H415.796V138.714ZM225.346 138.712H214.596V79.8036H225.346V138.712ZM306.029 78.3557C319.592 78.3559 327.435 87.7976 327.436 104.015L327.298 103.97V138.71H316.548V106.952C316.548 91.6827 310.965 87.255 303.259 87.255C296.063 87.2556 289.096 93.716 289.096 108.578V138.71H278.347V106.952C278.347 91.6828 272.902 87.2551 265.198 87.255C258.001 87.2555 251.034 93.7158 251.033 108.578V138.71H240.283V79.8016H248.635L249.65 90.2368C252.187 84.545 258.278 78.356 268.012 78.3557C277.746 78.3559 284.206 83.5512 287.02 91.1405C289.281 85.0872 295.648 78.356 306.029 78.3557ZM366.67 87.3928C354.998 87.3932 348.446 95.434 347.662 107.089C349.322 105.463 352.091 104.243 356.658 104.243H383.878C383.878 95.2079 377.558 87.3928 366.67 87.3928ZM219.946 52.8789C224.237 52.8789 227.56 55.8603 227.56 59.7002C227.559 63.5398 224.283 66.6573 219.946 66.6573C215.611 66.6567 212.473 63.5395 212.472 59.7002C212.472 55.8607 215.657 52.8795 219.946 52.8789Z" fill="black"/><path d="M117 101.798C117 102.754 116.225 103.529 115.27 103.529H95.8839C95.5168 103.529 95.1592 103.645 94.8628 103.862L76.2287 117.484C75.5531 117.978 75.9025 119.048 76.7392 119.048H87.1058C88.0614 119.048 88.8361 119.822 88.8361 120.778V137.757C88.8361 138.712 88.0614 139.487 87.1058 139.487H66.154C65.1984 139.487 64.4237 138.712 64.4237 137.757V119.923C64.4237 119.373 64.6857 118.855 65.1293 118.529L85.7063 103.408C86.1499 103.082 86.4119 102.564 86.4119 102.014V83.3054C86.4119 82.3497 85.6373 81.5751 84.6817 81.5751H41.7303C40.7747 81.5751 40 80.8004 40 79.8448V61.7303C40 60.7747 40.7747 60 41.7303 60H69.9926C70.5418 60 71.0583 60.2607 71.3844 60.7024L86.2801 80.8727C86.6062 81.3144 87.1227 81.5751 87.6719 81.5751H115.27C116.225 81.5751 117 82.3497 117 83.3054V101.798Z" fill="black"/></g><defs><clipPath id="clip0_557_6"><rect width="443.191" height="109.047" fill="white" transform="translate(40 52.8789)"/></clipPath></defs></svg>';
   var LMS_TIER_ROWS = TIERS.map(function (t, i) {
     return [t.name, i === 0 ? '조건 없음 (파트너 계약 체결)' : won(t.min) + ' 이상', i === 0 ? '1명 (세일즈 기초)' : t.people + '명 (기술 ' + t.tech + '명 포함)', t.refs ? t.refs + '건' : '-'];
@@ -1659,7 +1699,7 @@ ol.lms-list { list-style: decimal; }
           ['p', '영업 기회를 찾으면 포털 "딜 등록·관리" 탭에서 딜을 등록해요. 본사가 검토해 승인하면 그날부터 보호가 시작돼요.'],
           ['ol', ['딜 등록: 고객사명, 고객 유형, Timely AI 계약금액과 Timely Router 계약금액(부가세 별도), 예상 계약 시점, 진행 단계를 넣어요.', '본사 검토: 승인 또는 반려 결과가 딜 목록의 "등록 상태"에 보여요.', '보호: 승인일부터 90일 동안 보호돼요.', '연장: 제안서 제출이나 PoC 같은 진행 증빙이 있으면 90일을 한 번 연장해 최대 180일까지 보호돼요.']],
           ['h', '진행 단계'],
-          ['p', '발굴, 제안, PoC, 협상, 계약 완료 순서예요. 단계는 파트너가 직접 바꿔요. "계약 완료"는 타임리와 고객의 계약이 체결된 뒤에 바꿔 주세요. 판매 실적과 등급 진행률에 바로 반영돼요.'],
+          ['p', '발굴, 제안, PoC, 협상, 계약 완료 순서예요. 단계는 파트너가 직접 바꿔요. "계약 완료"는 타임리와 고객의 계약이 체결된 뒤에 바꿔 주세요. 본사가 승인한 딜만 판매 실적과 등급 진행률에 들어가고, 판매 실적은 최근 12개월 것만 세요.'],
           ['h', '수수료율이 정해지는 기준'],
           ['ul', ['Timely AI 수수료 구간은 딜의 Timely AI 계약금액으로 판단해요.', '같은 고객의 딜을 합산해 구간을 정할지는 본사가 판단하고, 딜 목록의 "동일 고객 합산"에 합산 또는 개별로 보여요.', 'Timely AI 금액이 10억 원 이상이면 별도 협의 대상이에요.']],
           ['check', { q: '진행 증빙이 있을 때 딜 보호 기간은 최대 며칠인가요?', o: ['90일', '120일', '180일', '365일'], a: 2, why: '기본 90일에 90일을 한 번 연장할 수 있어요.' }]] },
@@ -1752,8 +1792,10 @@ ol.lms-list { list-style: decimal; }
   function lmsStat(course, rec) {
     var done = (rec && rec.done) || {}, n = course.lessons.filter(function (l) { return done[l.id]; }).length;
     var passed = !!(rec && rec.quiz && rec.quiz.passed), all = course.lessons.length > 0 && n === course.lessons.length;
-    var completed = all && passed;
-    return { lessons: n, all: all, passed: passed, completed: completed, started: !!rec, pct: course.lessons.length ? Math.round((n + (passed ? 1 : 0)) / (course.lessons.length + 1) * 100) : 0,
+    // 한 번 수료한 기록(completedAt)은 나중에 과정에 차시가 추가돼도 수료로 본다.
+    var completed = (all && passed) || !!(passed && rec.completedAt);
+    all = all || completed;
+    return { lessons: n, all: all, passed: passed, completed: completed, started: !!rec, pct: completed ? 100 : course.lessons.length ? Math.round((n + (passed ? 1 : 0)) / (course.lessons.length + 1) * 100) : 0,
       completedAt: completed ? rec.completedAt : null, minutes: course.lessons.reduce(function (a, l) { return a + (done[l.id] ? l.minutes : 0); }, 0) };
   }
   // 수강생: 담당자(파트너 정보의 이름·교육용 이메일)가 기본 수강생이고, 추가한 수강생이 뒤에 붙는다.
@@ -1844,7 +1886,8 @@ ol.lms-list { list-style: decimal; }
       '</style></head><body><p class="hint">인쇄(Ctrl/Cmd + P)에서 용지 방향을 가로로, 대상을 "PDF로 저장"으로 고르면 PDF 파일로 만들 수 있어요.</p><div class="sheet">' + certHtml(d) + '</div></body></html>';
   }
   function certData(course, learner, company, rec) {
-    return { name: learner.name, company: company || '', course: course.title, cert: course.cert ? LMS_TRACK[course.track][0] : '', date: shortDate(rec.completedAt), score: rec.quiz.best != null ? rec.quiz.best : rec.quiz.score, no: rec.certNo || '-' };
+    // 수료할 때 남긴 이름과 회사를 쓴다(나중에 담당자가 바뀌어도 그대로).
+    return { name: rec.certName || learner.name, company: rec.certCompany || company || '', course: course.title, cert: course.cert ? LMS_TRACK[course.track][0] : '', date: shortDate(rec.completedAt), score: rec.quiz.best != null ? rec.quiz.best : rec.quiz.score, no: rec.certNo || '-' };
   }
   // 학습 노트: 과정의 차시 내용을 인쇄용 파일로 내려받는다.
   function courseNotesHtml(course) {
@@ -1971,7 +2014,7 @@ ol.lms-list { list-style: decimal; }
     function submitQuiz(result) {
       var prev = (rec && rec.quiz) || {}, now = new Date().toISOString();
       var patch = { quiz: { score: result.score, correct: result.correct, total: result.total, passed: result.passed, at: now, attempts: (prev.attempts || 0) + 1, best: Math.max(prev.best || 0, result.score) }, last: 'quiz' };
-      if (result.passed) { patch.completedAt = now; patch.certNo = lmsCertNo(); patch.last = 'done'; }
+      if (result.passed) { patch.completedAt = now; patch.certNo = lmsCertNo(); patch.last = 'done'; patch.certName = learner.name; patch.certCompany = props.company || ''; }
       return write(patch);
     }
     var idx = course.lessons.findIndex(function (l) { return l.id === at; }), lesson = course.lessons[idx];
@@ -2258,14 +2301,16 @@ ol.lms-list { list-style: decimal; }
         h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: props.onPartner }, '파트너 포털 보기')))) : null,
       h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: ['견적서', '직원 정보'], value: tab, onChange: setTab })),
       tab === '견적서'
-        ? h(PortalQuotes, { quotes: quotes, notice: notice, onNew: openNew, onEdit: openEdit, onView: function (d, i) { openIssued(d, i, false); }, onCopy: openCopy })
+        ? h(PortalQuotes, { uid: uid, quotes: quotes, notice: notice, onNew: openNew, onEdit: openEdit, onView: function (d, i) { openIssued(d, i, false); }, onCopy: openCopy })
         : h(F, null,
           h(StaffAccountBox, { uid: uid, user: user }),
+          h(PasswordBox, { uid: uid }),
           supDef.loading ? null : h(StaffSupplierBox, { uid: uid, supplier: sup })));
   }
   function StaffAccountBox(props) {
     var user = props.user, isPartner = !!props.partner, px = isPartner ? 'ac' : 'sf';   // 파트너 계정은 부서·팀 칸이 없다
     var myTeam = useDoc(isPartner ? null : 'partners/' + props.uid + '/roles/team');   // 관리자가 지정한 소속 팀(본인은 읽기만)
+    var assigned = !!(myTeam.data && myTeam.data.teamId);
     var s = useState({ name: user.name || '', phone: user.phone || '', team: user.team || '' }), f = s[0], setF = s[1];
     var e = useState({}), errs = e[0], setErrs = e[1];
     var m = useState(null), msg = m[0], setMsg = m[1];
@@ -2290,19 +2335,58 @@ ol.lms-list { list-style: decimal; }
       } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); }
     }
     return h('form', { className: 'box stack', onSubmit: save, noValidate: true },
-      ask.open ? h(ConfirmModal, { title: isPartner ? '계정 정보를 고칠까요?' : '직원 정보를 고칠까요?', items: [['이름', f.name.trim()], ['휴대폰', f.phone.trim()], ['부서·팀', isPartner ? '' : f.team.trim()]],
+      ask.open ? h(ConfirmModal, { title: isPartner ? '계정 정보를 고칠까요?' : '직원 정보를 고칠까요?', items: [['이름', f.name.trim()], ['휴대폰', f.phone.trim()], ['부서·팀', isPartner || assigned ? '' : f.team.trim()]],
         note: '이름과 휴대폰 번호는 ID를 찾을 때도 써요.', confirmLabel: '저장하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); } }) : null,
       h('div', { className: 'stack-s' }, P('head-sm-bold', isPartner ? '내 로그인 계정' : '내 직원 정보'), P('body-md-regular muted', isPartner
         ? '로그인할 때 쓰는 계정이에요. 이름과 휴대폰 번호는 ID를 찾을 때 쓰고, 새 견적서의 담당자 이름에도 들어가요. 회사 이메일(ID)은 바꿀 수 없어요.'
         : '회사 이메일이 @' + STAFF_DOMAIN + ' 이라 타임리 직원으로 인식했어요. 회사 이메일(ID)은 바꿀 수 없어요.'),
-        isPartner ? null : h('p', { id: 'sf-assigned', className: 'body-md-regular' }, '소속 팀: ' + (myTeam.data && myTeam.data.teamId ? (myTeam.data.teamName || '지정됨') : '아직 지정되지 않았어요') + ' (관리자가 지정해요. 아래 부서·팀 칸은 직접 적는 참고 정보예요.)')),
+        null),
       h('div', { className: 'form-grid' },
         h(Field, { label: '회사 이메일 (ID)', full: isPartner }, h(Input, { id: px + '-email', value: user.email, onValue: function () {}, disabled: true })),
-        isPartner ? null : h(Field, { label: '부서·팀' }, h(Input, { id: 'sf-team', value: f.team, onValue: set('team'), placeholder: '예: 전략기획팀', maxLength: 60 })),
+        isPartner ? null : assigned
+          ? h(Field, { label: '소속 팀', help: '관리자가 지정했어요. 바꾸려면 관리자에게 요청해 주세요.' }, h(Input, { id: 'sf-assigned', value: myTeam.data.teamName || '지정됨', onValue: function () {}, disabled: true }))
+          : h(Field, { label: '부서·팀', help: '관리자가 소속 팀을 지정하기 전까지 참고로 써요.' }, h(Input, { id: 'sf-team', value: f.team, onValue: set('team'), placeholder: '예: 전략기획팀', maxLength: 60 })),
         h(Field, { label: '이름', required: true, error: !!errs.name, help: errs.name }, h(Input, { id: px + '-name', value: f.name, onValue: set('name'), error: !!errs.name, maxLength: 60 })),
         h(Field, { label: '휴대폰 번호', required: true, error: !!errs.phone, help: errs.phone }, h(Input, { id: px + '-phone', type: 'tel', value: f.phone, onValue: set('phone'), placeholder: '010-0000-0000', error: !!errs.phone }))),
       msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
       h('div', null, h(T.Button, { variant: 'primaryFilled', type: 'submit' }, isPartner ? '계정 정보 저장' : '직원 정보 저장')));
+  }
+  // 로그인한 상태에서 비밀번호 바꾸기. 현재 비밀번호를 확인한 뒤 새 솔트와 해시로 바꾼다.
+  function PasswordBox(props) {
+    var empty = { cur: '', next: '', again: '' };
+    var s = useState(empty), f = s[0], setF = s[1];
+    var m = useState(null), msg = m[0], setMsg = m[1];
+    var b = useState(false), busy = b[0], setBusy = b[1];
+    function set(k) { return function (v) { var n = Object.assign({}, f); n[k] = v; setF(n); }; }
+    function fail(text) { setMsg({ kind: 'danger', text: text }); }
+    async function save(ev) {
+      ev.preventDefault();
+      if (!f.cur) return fail('현재 비밀번호를 입력해 주세요.');
+      var pe = pwError(f.next);
+      if (pe) return fail(pe);
+      if (f.next !== f.again) return fail('새 비밀번호가 서로 달라요.');
+      if (f.next === f.cur) return fail('지금 쓰는 비밀번호와 다른 비밀번호로 정해 주세요.');
+      setBusy(true);
+      try {
+        var cur = await readOnce('accounts/' + props.uid);
+        if (!cur || !cur.salt || (await hashPw(f.cur, cur.salt)) !== cur.pwHash) fail('현재 비밀번호가 맞지 않아요.');
+        else {
+          var salt = randomSalt();
+          await platform.db.doc('accounts/' + props.uid).update({ salt: salt, pwHash: await hashPw(f.next, salt), pwChangedAt: new Date().toISOString(), failCount: 0 });
+          setF(empty); setMsg({ kind: 'ok', text: '비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.' });
+        }
+      } catch (err) { fail(errText(err)); }
+      setBusy(false);
+    }
+    function pw(id, key, auto) { return h(Input, { id: id, type: 'password', autoComplete: auto, value: f[key], onValue: set(key) }); }
+    return h('form', { className: 'box stack', onSubmit: save, noValidate: true },
+      h('div', { className: 'stack-s' }, P('head-sm-bold', '비밀번호 변경'), P('body-md-regular muted', '8자 이상, 영문·숫자·특수문자를 모두 넣어 주세요.')),
+      h('div', { className: 'form-grid' },
+        h(Field, { label: '현재 비밀번호', required: true, full: true }, pw('pw-cur', 'cur', 'current-password')),
+        h(Field, { label: '새 비밀번호', required: true }, pw('pw-next', 'next', 'new-password')),
+        h(Field, { label: '새 비밀번호 확인', required: true }, pw('pw-again', 'again', 'new-password'))),
+      msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
+      h('div', null, h(T.Button, { variant: 'grayScaleOutline', type: 'submit', pending: busy, disabled: busy }, '비밀번호 변경')));
   }
   function StaffSupplierBox(props) {
     var sup = props.supplier || {};
@@ -2628,10 +2712,12 @@ ol.lms-list { list-style: decimal; }
       var hay = (x.customerName + ' ' + x.issue.number + ' ' + x.draftNumber + ' ' + pname(x.partnerId)).toLowerCase();
       return !flt.query.trim() || hay.indexOf(flt.query.trim().toLowerCase()) >= 0;
     });
-    var sum = rows.reduce(function (a, x) { return a + (x.total || 0); }, 0);
+    // 같은 견적을 여러 번 발행했으면 합계에는 최신 발행본만 넣는다.
+    var latestV = {}; rows.forEach(function (x) { var k = x.partnerId + '/' + x.docId; latestV[k] = Math.max(latestV[k] || 0, x.issue.v || 0); });
+    var sum = rows.reduce(function (a, x) { return a + ((x.issue.v || 0) === latestV[x.partnerId + '/' + x.docId] ? (x.total || 0) : 0); }, 0);
     return h(F, null,
       PageHead('발행 견적서', '파트너와 타임리 직원이 고객사에 발행한 견적서를 모두 볼 수 있어요. 보기 전용이고, 작성 중인 초안은 나오지 않아요.'),
-      h('div', { className: 'kpis', style: { width: '100%' } }, Kpi('발행 견적서', c.issuedQuotes.length + '건'), Kpi('조회 결과', rows.length + '건'), Kpi('조회 결과 금액 합계', wonFull(sum), 'VAT 포함')),
+      h('div', { className: 'kpis', style: { width: '100%' } }, Kpi('발행 견적서', c.issuedQuotes.length + '건'), Kpi('조회 결과', rows.length + '건'), Kpi('조회 결과 금액 합계', wonFull(sum), '같은 견적은 최신 발행본만')),
       h('div', { className: 'qfilters', style: { width: '100%' } },
         h(T.TextInput, { id: 'aq-query', placeholder: '고객명, 견적번호, 발행자로 찾기', suffixIcon: 'Icon16pxIcSearch', wrapperClassName: 'w-full', value: flt.query, onChange: function (e) { set('query')(e.target.value); } }),
         h(QSel, { id: 'aq-type', label: '유형', options: Object.assign({ '': '전체 유형' }, QTYPES), value: flt.type, onValue: set('type') }),
@@ -2900,7 +2986,7 @@ ol.lms-list { list-style: decimal; }
     if (!logo || logo.kind === 'none') return '';
     if (logo.kind === 'badge') return BADGES[logo.tier] || '';
     if (logo.kind === 'router') return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ROUTER_LOGO_SVG);
-    if (logo.kind === 'timely') { var el = document.querySelector('.brand-logo.logo-light img'); return el ? el.src : ''; }
+    if (logo.kind === 'timely') return svgSrc(TIMELY_AI_LOGO_SVG);   // "타임리 AI 로고": 공식 에셋 logo-timely-ai.svg
     return /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(logo.src || '') ? logo.src : '';
   }
   // 올린 이미지를 400×120 안에 맞게 줄여 PNG(너무 크면 JPEG)로 다시 만든다.
@@ -3066,6 +3152,11 @@ ol.lms-list { list-style: decimal; }
         setQ(n);
       };
     }
+    // 마지막으로 저장한 내용과 달라졌으면 나가기 전에 한 번 묻는다.
+    var savedJson = React.useRef(JSON.stringify(init.quote)), xa = useState(false), exitAsk = xa[0], setExitAsk = xa[1];
+    var dirty = JSON.stringify(q) !== savedJson.current;
+    useLeaveGuard(dirty);
+    function tryExit() { if (dirty) setExitAsk(true); else props.onExit(); }
     async function persist(issue) {
       var now = new Date().toISOString(), id = m.id || newId('q'), made = null;
       // 다른 창에서 먼저 발행한 발행본을 지우지 않게, 저장 직전 문서의 발행 목록을 기준으로 한다.
@@ -3076,7 +3167,7 @@ ol.lms-list { list-style: decimal; }
         status: issues.length ? 'issued' : 'draft', rev: Math.max(m.rev, (latest && latest.rev) || 0) + 1, issues: issues, createdAt: m.createdAt || now, updatedAt: now };
       if (init.copiedFrom) body.copiedFrom = init.copiedFrom;
       await platform.db.doc('deals/' + props.uid + '/quotes/' + id).set(body);
-      setM({ id: id, rev: body.rev, issues: issues, createdAt: body.createdAt });
+      setM({ id: id, rev: body.rev, issues: issues, createdAt: body.createdAt }); savedJson.current = JSON.stringify(q); leaveGuard.dirty = false;
       return { id: id, body: body, issue: made };
     }
     function askDraft() { if (!q.customer.name.trim()) { setMsg({ kind: 'danger', text: '고객명을 입력해 주세요.' }); return; } setMsg(null); draftAsk.show(); }
@@ -3194,7 +3285,9 @@ ol.lms-list { list-style: decimal; }
       settingsOpen ? h(QuoteSettings, { uid: props.uid, tier: props.tier, staff: props.staff, q: q, onChange: function (sv) { set('settings')(sv); }, onClose: function () { setSettingsOpen(false); } }) : null,
       h('div', { className: 'between' },
         h('div', { className: 'stack-s', style: { gap: 2 } }, P('head-md-bold title', '견적서 작성'), P('body-md-regular muted num', q.number + (m.rev ? ' · 수정 버전 ' + m.rev : ' · 저장 전'))),
-        h('div', { className: 'row' }, h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: function () { setSettingsOpen(true); } }, '견적서 설정'), h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: props.onExit }, '견적 내역으로'))),
+        h('div', { className: 'row' }, h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: function () { setSettingsOpen(true); } }, '견적서 설정'), h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: tryExit }, '견적 내역으로'))),
+      exitAsk ? h(ConfirmModal, { title: '저장하지 않은 내용이 있어요', subTitle: '지금 나가면 마지막으로 저장한 뒤에 고친 내용이 사라져요.', danger: true, confirmLabel: '저장하지 않고 나가기',
+        onCancel: function () { setExitAsk(false); }, onConfirm: function () { leaveGuard.dirty = false; props.onExit(); } }) : null,
       h('div', { className: 'qb' },
         h('div', { className: 'stack', style: { minWidth: 0 } },
           h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: steps.map(function (x, i) { return (i + 1) + ' ' + x; }), value: step + ' ' + steps[step - 1], onChange: function (t) { goStep(Number(t[0])); } })),
@@ -3275,6 +3368,7 @@ ol.lms-list { list-style: decimal; }
   function PortalQuotes(props) {
     var f = useState({ query: props.initialQuery || '', type: '', status: '' }), flt = f[0], setFlt = f[1];
     var o = useState(null), open = o[0], setOpen = o[1];
+    var del = useAsk(), de = useState(null), delErr = de[0], setDelErr = de[1];
     useEffect(function () { if (props.initialQuery != null) setFlt({ query: props.initialQuery, type: '', status: '' }); }, [props.initialQuery]);
     function set(k) { return function (v) { var n = Object.assign({}, flt); n[k] = v; setFlt(n); }; }
     var rows = props.quotes.filter(function (d) {
@@ -3295,14 +3389,23 @@ ol.lms-list { list-style: decimal; }
       h(DataTable, { cols: ['고객명', '견적번호', '유형', '상태', '작성일', '수정일', '금액', '조회'],
         empty: props.quotes.length ? '조건에 맞는 견적이 없어요. 검색 조건을 바꿔 보세요.' : '저장된 견적이 없어요. 새 견적을 작성해 보세요.',
         rows: rows.map(function (d) {
+          // 발행본이 있으면 금액은 마지막 발행본 것을 보여 주고, 그 뒤에 초안을 고쳤으면 따로 알린다.
+          var last = (d.issues || []).slice(-1)[0], edited = !!last && JSON.stringify(d.quote) !== JSON.stringify(last.snapshot);
           return h('tr', { key: d.id }, h(T.TD, null, h('span', { className: 'body-md-bold' }, d.customerName || '-')), h(T.TD, null, h('span', { className: 'num' }, d.number)), h(T.TD, null, quoteTypeLabel(d.type, d.quote)),
-            h(T.TD, null, h(T.Badge, { theme: d.status === 'issued' ? 'green' : 'gray' }, d.status === 'issued' ? '발행본 저장' : '작성 중')),
+            h(T.TD, null, h(T.Badge, { theme: d.status === 'issued' ? 'green' : 'gray' }, d.status === 'issued' ? '발행본 저장' : '작성 중'), edited ? h('span', { className: 'body-sm-regular muted' }, ' · 초안 수정 중') : null),
             h(T.TD, null, h('span', { className: 'num' }, shortDate(d.createdAt))), h(T.TD, null, h('span', { className: 'num' }, shortDate(d.updatedAt))),
-            h(T.TD, null, h('span', { className: 'num' }, quoteTotalText(d.quote, d.total))), h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setOpen(d.id); } }, '열기')));
+            h(T.TD, null, h('span', { className: 'num' }, last ? quoteTotalText(last.snapshot, last.total) : quoteTotalText(d.quote, d.total)),
+              edited && quoteTotalText(d.quote, d.total) !== quoteTotalText(last.snapshot, last.total) ? h('div', { className: 'body-sm-regular muted num' }, '초안 ' + quoteTotalText(d.quote, d.total)) : null),
+            h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setDelErr(null); setOpen(d.id); } }, '열기')));
         }) }),
+      cur && del.open ? h(ConfirmModal, { title: '이 초안을 삭제할까요?', subTitle: (cur.customerName || '고객명 없음') + ' · ' + cur.number, note: '삭제하면 되돌릴 수 없어요. 발행본이 없는 초안만 지울 수 있어요.', danger: true, confirmLabel: '삭제하기',
+        busy: del.busy, onCancel: del.hide, onConfirm: function () { del.run(async function () {
+          try { await platform.db.doc('deals/' + props.uid + '/quotes/' + cur.id).delete(); setOpen(null); } catch (err) { setDelErr(errText(err)); } }); } }) :
       cur ? h(T.Modal, { open: true, title: (cur.customerName || '고객명 없음') + ' · ' + cur.number, subTitle: '수정 버전 ' + cur.rev + ' / ' + kstDateTime(cur.updatedAt), size: 'md', headerClose: true, onClose: function () { setOpen(null); } },
         h('div', { className: 'stack' },
-          h('div', null, h(T.Button, { variant: 'primaryFilled', size: 'small', onClick: function () { setOpen(null); props.onEdit(cur); } }, '초안 열기')),
+          h('div', { className: 'row' }, h(T.Button, { variant: 'primaryFilled', size: 'small', onClick: function () { setOpen(null); props.onEdit(cur); } }, '초안 열기'),
+            props.uid && !(cur.issues || []).length ? h(T.Button, { variant: 'grayScaleOutline', size: 'small', onClick: function () { setDelErr(null); del.show(); } }, '초안 삭제') : null),
+          delErr ? h(Notice, { kind: 'danger' }, delErr) : null,
           cur.copiedFrom ? P('body-sm-regular muted num', '원본 발행본 ' + cur.copiedFrom) : null,
           P('body-md-bold', '발행본'),
           (cur.issues || []).length ? (cur.issues || []).slice().reverse().map(function (i) {
@@ -3341,6 +3444,12 @@ ol.lms-list { list-style: decimal; }
     var staffById = {}; staff.forEach(function (a) { staffById[a.id] = a; });
     var roleMap = useMany(staff.map(function (a) { return 'partners/' + a.id + '/roles'; }));
     function isAdminStaff(id) { return (roleMap['partners/' + id + '/roles'] || []).some(function (r) { return r.id === 'admin' && r.active; }); }
+    // 최고 관리자(페이지 소유자)는 본인만 알 수 있어서, 소유자가 관리자 화면을 열 때 표시를 남겨 다른 관리자도 볼 수 있게 한다.
+    function isOwnerStaff(id) { return (id === p.uid && p.isOwner) || (roleMap['partners/' + id + '/roles'] || []).some(function (r) { return r.id === 'owner' && r.active; }); }
+    var myRoles = roleMap['partners/' + p.uid + '/roles'], ownerMarked = (myRoles || []).some(function (r) { return r.id === 'owner' && r.active; });
+    useEffect(function () {
+      if (ok && p.isOwner && p.uid && staffById[p.uid] && myRoles && !ownerMarked) platform.db.doc('partners/' + p.uid + '/roles/owner').set({ active: true, at: new Date().toISOString() }).catch(function () {});
+    }, [ok, !!myRoles, ownerMarked, !!staffById[p.uid]]);
     var teamsQ = useCol(ok ? 'teams' : null);
     var rebateReqQ = useCol(ok ? 'rebateRequests' : null);
     var apprMap = useMany(rebateReqQ.rows.map(function (r) { return 'rebateRequests/' + r.id + '/approvals'; }));
@@ -3393,7 +3502,7 @@ ol.lms-list { list-style: decimal; }
     var issuedQuotes = [];
     quoteOwnerIds.forEach(function (pid) {
       (quoteMap['deals/' + pid + '/quotes'] || []).forEach(function (d) {
-        (d.issues || []).forEach(function (i) { issuedQuotes.push({ key: pid + d.id + i.number, partnerId: pid, draftNumber: d.number, issue: i, type: i.snapshot.type, customerName: i.snapshot.customer.name, total: i.total }); });
+        (d.issues || []).forEach(function (i) { issuedQuotes.push({ key: pid + d.id + i.number, partnerId: pid, docId: d.id, draftNumber: d.number, issue: i, type: i.snapshot.type, customerName: i.snapshot.customer.name, total: i.total }); });
       });
     });
     issuedQuotes.sort(function (a, b) { return String(b.issue.at).localeCompare(String(a.issue.at)); });
@@ -3411,7 +3520,17 @@ ol.lms-list { list-style: decimal; }
       var learners = lmsLearners(appById[pid], learnerMap['deals/' + pid + '/learners']), records = learningMap['deals/' + pid + '/learning'] || [];
       return { learners: learners, records: records, certs: lmsCerts(learners, records) };
     }
-    var ctx = { needsReview: needsReview, teams: teams, teamById: teamById, teamOf: teamOf, myTeam: myTeam, staffName: staffName, rebateRequests: rebateReqQ.rows, rebateApprovals: rebateApprovals, learning: learningOf, staff: staff, isAdminStaff: isAdminStaff, ownerName: ownerName, apps: apps.rows, partners: partners.rows, partnerById: partnerById, appById: appById, deals: allDeals, customers: customers, issuedQuotes: issuedQuotes, log: log.rows, nameOf: nameOf, go: setSec };
+    // 화면 안의 버튼으로 메뉴를 옮길 때: 사이드바는 자체 경로 상태로 강조를 정하므로 해당 메뉴를 눌러 준 것처럼 맞춘다.
+    function goSec(key) {
+      setSec(key);
+      var label = ADMIN_MENU.filter(function (x) { return x.key === key; })[0].label;
+      setTimeout(function () {
+        var els = document.querySelectorAll('.admin-side a, .admin-side button');
+        for (var i = 0; i < els.length; i++) if ((els[i].textContent || '').trim() === label) { els[i].click(); break; }
+      }, 0);
+    }
+    var rebateOpen = rebateReqQ.rows.filter(function (r) { var s = rebateState(r, rebateApprovals(r.id)).status; return s === 'pending' || s === 'ready'; });
+    var ctx = { isOwnerStaff: isOwnerStaff, rebateOpen: rebateOpen, rebateTodo: rebateTodo, needsReview: needsReview, teams: teams, teamById: teamById, teamOf: teamOf, myTeam: myTeam, staffName: staffName, rebateRequests: rebateReqQ.rows, rebateApprovals: rebateApprovals, learning: learningOf, staff: staff, isAdminStaff: isAdminStaff, ownerName: ownerName, apps: apps.rows, partners: partners.rows, partnerById: partnerById, appById: appById, deals: allDeals, customers: customers, issuedQuotes: issuedQuotes, log: log.rows, nameOf: nameOf, go: goSec };
     var items = ADMIN_MENU.map(function (m) {
       return { label: m.label, to: '/admin/' + m.key, icon: m.icon, activeIcon: m.activeIcon || m.icon, isNew: (m.key === 'applications' && pendingApps.length > 0) || (m.key === 'deals' && pendingDeals.length > 0) || (m.key === 'customers' && hqWaiting.length > 0) || (m.key === 'rebates' && rebateTodo.length > 0) };
     });
@@ -3461,7 +3580,7 @@ ol.lms-list { list-style: decimal; }
       h('div', { style: { width: '100%' } }, h(DataTable, {
         cols: ['이름', '회사 이메일', '소속 팀', '권한', '가입일', '최근 로그인', '발행 견적서', '관리'], empty: '아직 가입한 직원이 없어요. 회원가입에서 @' + STAFF_DOMAIN + ' 메일로 가입하면 여기에 보여요.',
         rows: rows.map(function (a) {
-          var me = a.id === platform.uid, top = me && platform.isOwner, adm = c.isAdminStaff(a.id), tm = c.teamOf(a.id);
+          var me = a.id === platform.uid, top = c.isOwnerStaff(a.id), adm = c.isAdminStaff(a.id), tm = c.teamOf(a.id);
           return h('tr', { key: a.id }, h(T.TD, null, h('span', { className: 'body-md-bold' }, a.name || '-')), h(T.TD, null, a.email),
             h(T.TD, null, tm ? tm.name + (tm.active === false ? ' (사용 중지)' : '') : h('span', { className: 'muted' }, a.team ? a.team + ' (본인 입력)' : '미지정')),
             h(T.TD, null, h(T.Badge, { theme: top ? 'master' : adm ? 'primary' : 'gray' }, top ? '최고 관리자' : adm ? '관리자' : '직원')),
@@ -3469,6 +3588,7 @@ ol.lms-list { list-style: decimal; }
             h(T.TD, null, h('div', { className: 'row', style: { flexWrap: 'nowrap' } },
               h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setMsg(null); setAssign(a); } }, '팀 지정'),
               me ? h('span', { className: 'body-sm-regular muted' }, '본인')
+                : top ? null   // 최고 관리자는 승격·해제 대상이 아니다
                 : h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setMsg(null); setOpen({ staff: a, promote: !adm }); } }, adm ? '관리자 해제' : '관리자로 승격'))));
         }) })),
       assign ? h(TeamAssignModal, { key: 'team' + assign.id, ctx: c, staff: assign, onClose: function (done) { if (done) setMsg(done); setAssign(null); } }) : null,
@@ -3520,7 +3640,9 @@ ol.lms-list { list-style: decimal; }
       h('div', { className: 'kpis', style: { width: '100%' } },
         Kpi('검토 대기 신청', props.pendingApps.length + '건'), Kpi('승인 파트너', approved.length + '곳'),
         Kpi('승인 대기 딜', props.pendingDeals.length + '건'), Kpi('고객사 본사 처리 대기', props.hqWaiting.length + '곳'), Kpi('최근 12개월 실적', won(m.sales), '전체 파트너 · 승인된 계약 완료 딜'),
-        Kpi('지급한 수수료', won(c.customers.reduce(function (a, x) { return a + ((x.hq.feePaid && Number(x.hq.feePaid.amount)) || 0); }, 0)), '전체 파트너 합계')),
+        Kpi('지급한 수수료', won(c.customers.reduce(function (a, x) { return a + ((x.hq.feePaid && Number(x.hq.feePaid.amount)) || 0); }, 0)), '전체 파트너 합계'),
+        Kpi('리베이트 승인 대기', c.rebateOpen.length + '건', '내가 처리할 건 ' + c.rebateTodo.length + '건'),
+        Kpi('세일즈 인증 없는 파트너', approved.filter(function (x) { return c.learning(x.id).certs.sales === 0; }).length + '곳', 'Registered 요건 미충족')),
       h('div', { className: 'grid-2', style: { width: '100%' } },
         h('div', { className: 'box stack' }, h('div', { className: 'between' }, P('head-sm-bold', '검토 대기 신청'), h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { c.go('applications'); } }, '전체 보기')),
           props.pendingApps.length ? h('div', { className: 'stack-s' }, props.pendingApps.slice(0, 5).map(function (a) {
@@ -3936,13 +4058,13 @@ ol.lms-list { list-style: decimal; }
      기안은 rebateRequests/<id>(관리자만 봄), 팀별 승인은 그 아래 approvals/<팀> 에 따로 둔다(두 팀이 동시에 승인해도 서로 덮어쓰지 않는다).
      승인 팀이 모두 승인하면 파트너가 보는 partners/<파트너>/rebates/<기안 id> 를 쓴다. */
   var QUAL = ['공동 영업 참여', '레퍼런스 확보', '고객 만족도 양호', '교육·인증 이수', '신규 시장 개척'];
-  var REBATE_STATUS = { pending: ['승인 대기', 'yellow'], ready: ['승인 완료 · 확정 대기', 'blue'], finalized: ['확정', 'green'], rejected: ['반려', 'red'] };
+  var REBATE_STATUS = { pending: ['승인 대기', 'yellow'], ready: ['승인 완료 · 확정 대기', 'blue'], finalized: ['확정', 'green'], rejected: ['반려', 'red'], withdrawn: ['철회', 'gray'] };
   function rebateState(req, approvals) {
     var by = {}; (approvals || []).forEach(function (a) { by[a.id] = a; });
     var required = req.required || [];
     var rejected = required.filter(function (t) { return by[t.id] && by[t.id].decision === 'rejected'; });
     var approved = required.filter(function (t) { return by[t.id] && by[t.id].decision === 'approved'; });
-    var status = req.status === 'finalized' ? 'finalized' : (req.status === 'rejected' || rejected.length) ? 'rejected' : (required.length && approved.length === required.length) ? 'ready' : 'pending';
+    var status = req.status === 'finalized' ? 'finalized' : req.status === 'withdrawn' ? 'withdrawn' : (req.status === 'rejected' || rejected.length) ? 'rejected' : (required.length && approved.length === required.length) ? 'ready' : 'pending';
     return { by: by, status: status, approved: approved, left: required.filter(function (t) { return !by[t.id]; }) };
   }
   function rebateDecisionText(r) { return r.decision + (r.decision === '지급' && r.amount ? ' ' + wonFull(r.amount) : ''); }
@@ -4049,15 +4171,24 @@ ol.lms-list { list-style: decimal; }
     var ask = useAsk();
     var my = c.myTeam, isReq = !!my && required.some(function (t) { return t.id === my.id; });
     var canAct = st.status === 'pending' && isReq && !st.by[my.id];
+    var canWithdraw = st.status === 'pending' && (req.proposedBy === platform.uid || platform.isOwner);   // 기안한 사람이나 최고 관리자가 거둘 수 있다
     var leftAfterMine = my ? required.filter(function (t) { return t.id !== my.id && !(st.by[t.id] && st.by[t.id].decision === 'approved'); }) : required;
     var target = req.company + ' · ' + req.period;
     function start(kind) {
       if (kind === 'reject' && !comment.trim()) { setMsg('반려 사유를 적어 주세요.'); return; }
+      if (kind === 'withdraw' && !comment.trim()) { setMsg('철회하는 이유를 적어 주세요.'); return; }
       setMsg(null); setAct(kind); ask.show();
     }
     async function doAct() {
       try {
         if (act === 'finalize') { await finalizeRebate(req, lg); props.onClose('리베이트를 확정했어요. 파트너 포털에 결과가 보여요.'); return; }
+        if (act === 'withdraw') {
+          var latest = await readOnce('rebateRequests/' + req.id);
+          if (latest && latest.status !== 'pending') throw stale('이미 처리가 끝난 기안이에요. 창을 닫고 다시 확인해 주세요.');
+          await platform.db.doc('rebateRequests/' + req.id).update({ status: 'withdrawn', withdrawnAt: new Date().toISOString(), withdrawnBy: platform.uid });
+          await lg.log({ opId: 'lreb' + req.id + 'wd', type: 'rebate', partnerId: req.partnerId, target: target, reason: comment.trim(), result: '기안 철회 · ' + rebateDecisionText(req) });
+          props.onClose('기안을 철회했어요. 다시 진행하려면 새로 기안해 주세요.'); return;
+        }
         var now = new Date().toISOString(), apath = 'rebateRequests/' + req.id + '/approvals/' + my.id, mine = await readOnce(apath);
         if (mine && mine.by !== platform.uid) throw stale('같은 팀의 다른 사람이 이미 처리했어요. 창을 닫고 내용을 확인해 주세요.');
         if (mine && (mine.decision === 'approved') !== (act === 'approve')) throw stale('이미 ' + (mine.decision === 'approved' ? '승인' : '반려') + '으로 처리한 건이에요.');
@@ -4075,10 +4206,10 @@ ol.lms-list { list-style: decimal; }
     var lg = useLogRetry();
     if (lg.stuck) return h(LogRetryModal, { lg: lg, title: target, onDone: function () { props.onClose('처리한 내용의 결정 기록을 남겼어요.'); } });
     if (ask.open) return h(ConfirmModal, {
-      title: act === 'finalize' ? '리베이트를 확정할까요?' : act === 'approve' ? my.name + ' 이름으로 승인할까요?' : my.name + ' 이름으로 반려할까요?', subTitle: target,
-      items: [['결정안', rebateDecisionText(req)], [act === 'reject' ? '반려 사유' : '의견', comment.trim()],
-        ['다음', act === 'reject' ? '기안이 닫혀요' : act === 'finalize' || !leftAfterMine.length ? '바로 확정되고 파트너 포털에 결과가 보여요' : '남은 승인 팀: ' + leftAfterMine.map(teamName).join(', ')]],
-      note: '결정 기록에 남고, 처리한 뒤에는 바꿀 수 없어요.', danger: act === 'reject', confirmLabel: act === 'finalize' ? '확정하기' : act === 'approve' ? '승인하기' : '반려하기',
+      title: act === 'finalize' ? '리베이트를 확정할까요?' : act === 'withdraw' ? '이 기안을 철회할까요?' : act === 'approve' ? my.name + ' 이름으로 승인할까요?' : my.name + ' 이름으로 반려할까요?', subTitle: target,
+      items: [['결정안', rebateDecisionText(req)], [act === 'reject' ? '반려 사유' : act === 'withdraw' ? '철회 이유' : '의견', comment.trim()],
+        ['다음', act === 'reject' || act === 'withdraw' ? '기안이 닫혀요' : act === 'finalize' || !leftAfterMine.length ? '바로 확정되고 파트너 포털에 결과가 보여요' : '남은 승인 팀: ' + leftAfterMine.map(teamName).join(', ')]],
+      note: '결정 기록에 남고, 처리한 뒤에는 바꿀 수 없어요.', danger: act === 'reject' || act === 'withdraw', confirmLabel: act === 'finalize' ? '확정하기' : act === 'withdraw' ? '철회하기' : act === 'approve' ? '승인하기' : '반려하기',
       busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doAct); } });
     var mq = req.metrics || {}, lab = REBATE_STATUS[st.status];
     var rows = [['파트너', req.company], ['대상 기간', req.period], ['결정안', rebateDecisionText(req)], ['파트너에게 보일 안내', req.publicNote], ['정성 평가 항목', (req.checks || []).join(', ')], ['정성 평가 의견', req.qualitative],
@@ -4096,11 +4227,13 @@ ol.lms-list { list-style: decimal; }
         }) }),
         st.status === 'finalized' ? h(Notice, { kind: 'ok', title: '확정된 리베이트예요' }, shortDate(req.finalizedAt) + ' 확정 · 파트너 포털에 결과가 보여요.') : null,
         st.status === 'rejected' ? h(Notice, { kind: 'danger', title: '반려된 기안이에요' }, '다시 진행하려면 새로 기안해 주세요.') : null,
+        st.status === 'withdrawn' ? h(Notice, { title: '철회된 기안이에요' }, shortDate(req.withdrawnAt) + ' · ' + c.staffName(req.withdrawnBy) + ' · 다시 진행하려면 새로 기안해 주세요.') : null,
         st.status === 'ready' ? h(Notice, { kind: 'warn', title: '승인은 모두 끝났는데 아직 확정되지 않았어요' }, '"확정하기"를 누르면 파트너 포털에 결과가 보여요.') : null,
         why ? h(Notice, null, why) : null,
-        canAct ? h(Field, { label: my.name + ' 의견', help: '반려할 때는 사유를 꼭 적어 주세요. 결정 기록에 남아요.' }, h('textarea', { id: 'ra-comment', className: 'textarea', value: comment, onChange: function (ev) { setComment(ev.target.value); } })) : null,
+        canAct || canWithdraw ? h(Field, { label: canAct ? my.name + ' 의견' : '철회 이유', help: canAct ? '반려하거나 철회할 때는 이유를 꼭 적어 주세요. 결정 기록에 남아요.' : '기안을 거두는 이유를 적어 주세요. 결정 기록에 남아요.' }, h('textarea', { id: 'ra-comment', className: 'textarea', value: comment, onChange: function (ev) { setComment(ev.target.value); } })) : null,
         msg ? h(Notice, { kind: 'danger' }, msg) : null),
       h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: function () { props.onClose(null); } }, '닫기'),
+        canWithdraw ? h(T.Button, { variant: 'grayScaleOutline', onClick: function () { start('withdraw'); } }, '기안 철회') : null,
         canAct ? h(T.Button, { variant: 'dangerFilled', onClick: function () { start('reject'); } }, '반려') : null,
         canAct ? h(T.Button, { variant: 'primaryFilled', onClick: function () { start('approve'); } }, my.name + ' 승인') : null,
         st.status === 'ready' ? h(T.Button, { variant: 'primaryFilled', onClick: function () { start('finalize'); } }, '확정하기') : null));
@@ -4109,11 +4242,37 @@ ol.lms-list { list-style: decimal; }
   function AdminLog(props) {
     var c = props.ctx;
     var f = useState('전체'), filter = f[0], setFilter = f[1];
+    var qs = useState({ query: '', from: '', to: '' }), flt = qs[0], setFlt = qs[1];
+    var fm = useState(null), fileMsg = fm[0], setFileMsg = fm[1];
+    function setQ(k) { return function (v) { var n = Object.assign({}, flt); n[k] = v; setFlt(n); }; }
     var types = ['전체'].concat(Object.keys(LOG_TYPE).map(function (k) { return LOG_TYPE[k]; }));
-    var rows = c.log.filter(function (l) { return filter === '전체' || LOG_TYPE[l.type] === filter; });
+    var rows = c.log.filter(function (l) {
+      if (filter !== '전체' && LOG_TYPE[l.type] !== filter) return false;
+      var day = shortDate(l.at);
+      if ((flt.from && day < flt.from) || (flt.to && day > flt.to)) return false;
+      var q = flt.query.trim().toLowerCase();
+      return !q || [l.target, l.reason, l.result, c.nameOf(l.by)].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    // 지금 보이는 줄을 CSV 파일로 내려받는다(엑셀에서 열 수 있게 BOM을 붙인다).
+    async function exportCsv() {
+      function cell(x) { return '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"'; }
+      var lines = [['일시', '유형', '대상', '결정자', '근거', '결과'].map(cell).join(',')].concat(rows.map(function (l) {
+        return [kstDateTime(l.at), LOG_TYPE[l.type] || l.type, l.target, c.nameOf(l.by), l.reason, l.result].map(cell).join(',');
+      }));
+      var r = await saveHtmlFile('결정기록-' + today() + '.csv', '\uFEFF' + lines.join('\r\n'), '결정 기록 ' + rows.length + '건을 파일로 저장했어요.');
+      if (r) setFileMsg(r);
+    }
     return h(F, null,
       PageHead('결정 기록', '신청 심사, 등급 변경, 딜 처리, 리베이트 결정이 모두 남아요. 기록은 고치거나 지우지 않고, 정정할 때는 새로 남겨요.'),
-      h('div', { style: { width: 220 } }, h(T.Dropdown, { options: opts(types), value: filter, onSelect: setFilter })),
+      h('div', { className: 'row', style: { width: '100%', alignItems: 'flex-end' } },
+        h('div', { style: { width: 200 } }, h(T.Dropdown, { options: opts(types), value: filter, onSelect: setFilter })),
+        h('div', { style: { flex: '1 1 220px', maxWidth: 320 } }, h(T.TextInput, { id: 'lg-query', placeholder: '대상, 근거, 결과, 결정자로 찾기', suffixIcon: 'Icon16pxIcSearch', wrapperClassName: 'w-full', value: flt.query, onChange: function (e) { setQ('query')(e.target.value); } })),
+        h('input', { id: 'lg-from', className: 'native', type: 'date', style: { width: 150 }, 'aria-label': '시작일', value: flt.from, onChange: function (e) { setQ('from')(e.target.value); } }),
+        h('span', { className: 'muted' }, '~'),
+        h('input', { id: 'lg-to', className: 'native', type: 'date', style: { width: 150 }, 'aria-label': '종료일', value: flt.to, onChange: function (e) { setQ('to')(e.target.value); } }),
+        h(T.Button, { size: 'small', variant: 'grayScaleOutline', prefixIcon: 'Icon16pxIcDownload', disabled: !rows.length, onClick: exportCsv }, 'CSV 저장 (' + rows.length + '건)')),
+      fileMsg ? h(Notice, { kind: fileMsg.kind }, fileMsg.text) : null,
+      c.log.length >= 500 ? h(Notice, { kind: 'warn' }, '최근 500건까지만 보여요. 그보다 오래된 기록은 이 화면에 나오지 않아요.') : null,
       h('div', { style: { width: '100%' } }, h(DataTable, {
         cols: ['일시', '유형', '대상', '결정자', '정량 (결정 시점)', '근거', '결과'], empty: '아직 기록이 없어요.',
         rows: rows.map(function (l) {
@@ -4132,7 +4291,14 @@ ol.lms-list { list-style: decimal; }
     var p = usePlatform();
     var initial = (location.hash || '').replace('#', '');
     var s = useState(VIEWS.indexOf(initial) >= 0 ? initial : 'home'), view = s[0], setView = s[1];
-    function go(v) { setView(v); try { history.replaceState(null, '', '#' + v); } catch (e) {} window.scrollTo(0, 0); }
+    var lt = useState(null), leaveTo = lt[0], setLeaveTo = lt[1];
+    // 화면을 옮길 때 주소의 #이름을 바꿔 브라우저 기록에 남긴다(뒤로 가기로 앞 화면에 돌아올 수 있게).
+    function go(v, force) {
+      if (!force && leaveGuard.dirty && v !== view) { setLeaveTo(v); return; }
+      leaveGuard.dirty = false; setView(v);
+      try { if (location.hash !== '#' + v) location.hash = v; } catch (e) {}
+      window.scrollTo(0, 0);
+    }
     useEffect(function () {
       function onHash() { var v = (location.hash || '').replace('#', ''); if (VIEWS.indexOf(v) >= 0) setView(v); }
       window.addEventListener('hashchange', onHash);
@@ -4142,7 +4308,9 @@ ol.lms-list { list-style: decimal; }
     useBadges();
     var screens = { apply: Apply, portal: Portal, admin: Admin, login: Login, signup: Signup, findid: FindId, findpw: FindPw };
     var body = h(screens[view] || Home, { go: go });
-    return h(F, null, h(TopBar, { view: view, go: go, canEdit: access.admin || access.promoted, user: auth.user, staff: auth.staff, onLogout: function () { setSession(null); go('home'); } }), body);
+    var leaveModal = leaveTo ? h(ConfirmModal, { title: '작성 중인 내용이 있어요', subTitle: '저장하지 않고 나가면 입력한 내용이 사라져요.', danger: true, confirmLabel: '나가기',
+      onCancel: function () { setLeaveTo(null); }, onConfirm: function () { var v = leaveTo; setLeaveTo(null); go(v, true); } }) : null;
+    return h(F, null, leaveModal, h(TopBar, { view: view, go: go, canEdit: access.admin || access.promoted, user: auth.user, staff: auth.staff, onLogout: function () { setSession(null); go('home'); } }), body);
   }
   ReactDOM.createRoot(document.getElementById('app')).render(h(App));
 })();
