@@ -378,13 +378,23 @@ ol.lms-list { list-style: decimal; }
     return st;
   }
   // 문서를 한 번만 읽는다. 저장 직전에 최신 상태를 확인하는 데 쓴다(그 사이 다른 사람이 바꿨는지).
+  // 구독의 첫 스냅샷은 캐시에서 올 수 있어(metadata.fromCache) 전에 읽은 옛 값일 수 있다. 서버가 확인한 값만 쓴다.
   function readOnce(path) {
-    return new Promise(function (resolve, reject) {
-      var off = null, settled = false;
-      function stop() { setTimeout(function () { if (off) off(); }, 0); }
-      off = platform.db.doc(path).onSnapshot(function (snap) { if (settled) return; settled = true; stop(); resolve(snap.exists ? snap.data() : null); },
-        function (err) { if (settled) return; settled = true; stop(); reject(err || { code: 'unavailable' }); });
-    });
+    var ref = platform.db.doc(path);
+    function body(snap) { return snap.exists ? snap.data() : null; }
+    function cached(snap) { return !!(snap.metadata && snap.metadata.fromCache); }
+    function viaSnapshot() {
+      return new Promise(function (resolve, reject) {
+        var off = null, settled = false, timer = null;
+        function finish(fn, v) { if (settled) return; settled = true; clearTimeout(timer); setTimeout(function () { if (off) off(); }, 0); fn(v); }
+        off = ref.onSnapshot(function (snap) { if (!cached(snap)) finish(resolve, body(snap)); },
+          function (err) { finish(reject, err || { code: 'unavailable' }); });
+        // 서버 확인이 끝내 오지 않으면 옛 값으로 저장하지 않고 멈춘다.
+        timer = setTimeout(function () { finish(reject, { code: 'unavailable' }); }, 10000);
+      });
+    }
+    if (typeof ref.get !== 'function') return viaSnapshot();
+    return ref.get().then(function (snap) { return cached(snap) ? viaSnapshot() : body(snap); });
   }
   // 문서가 있으면 넘긴 항목만 고치고, 없으면 새로 만든다. 화면에 들고 있던 옛 값으로 문서 전체를 덮어쓰지 않으려고 쓴다.
   async function patchDoc(path, fields, cur) {
@@ -4797,7 +4807,12 @@ ol.lms-list { list-style: decimal; }
           return h('tr', { key: l.id },
             h(T.TD, null, h('span', { className: 'num' }, kstDateTime(l.at))), h(T.TD, null, h(T.Badge, { theme: l.type === 'rebate' ? 'master' : l.type === 'application' ? 'blue' : 'gray' }, LOG_TYPE[l.type] || l.type)),
             h(T.TD, null, l.target), h(T.TD, null, c.nameOf(l.by)),
-            h(T.TD, null, l.metrics ? h('span', { className: 'num' }, '실적 ' + won(l.metrics.sales) + ' / 계약 ' + l.metrics.closed + '건') : '-'),
+            // 정지·해지 기록은 실적이 아니라 처리 시점에 걸려 있던 일의 수를 남긴다.
+            h(T.TD, null, (function (m) {
+              var t = !m ? null : m.sales != null ? '실적 ' + won(m.sales) + ' / 계약 ' + (m.closed || 0) + '건'
+                : m.openDeals != null ? '진행 중 딜 ' + m.openDeals + '건 / 고객사 ' + (m.openCustomers || 0) + '곳' : null;
+              return t ? h('span', { className: 'num' }, t) : '-';
+            })(l.metrics)),
             h(T.TD, { className: 'wrap-cell' }, (l.checks && l.checks.length ? '[' + l.checks.join(', ') + '] ' : '') + (l.reason || '')),
             h(T.TD, { className: 'wrap-cell' }, l.result || '-'));
         }) })));
