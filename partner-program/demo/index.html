@@ -78,6 +78,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .table-scroll table { min-width: 100%; }
 .table-scroll td, .table-scroll th { white-space: nowrap; }
 .table-scroll td.wrap-cell { white-space: normal; min-width: 220px; }
+/* 칸이 많은 표: 칸 사이 여백을 줄이고, 이름 칸은 줄바꿈해 화면 폭 안에 들어오게 한다. */
+.table-scroll.dense th, .table-scroll.dense td { padding-left: 10px; padding-right: 10px; }
+.table-scroll.dense th:first-child, .table-scroll.dense td:first-child { padding-left: 16px; }
+.table-scroll.dense th:last-child, .table-scroll.dense td:last-child { padding-right: 16px; }
+.table-scroll td.name-cell { white-space: normal; min-width: 140px; word-break: keep-all; }
+/* 그래도 넘치는 좁은 화면에서는 마지막(버튼) 칸을 오른쪽에 붙여 둔다. */
+.table-scroll.pin-last th:last-child, .table-scroll.pin-last td:last-child:not([colspan]) { position: sticky; right: 0; z-index: 1; box-shadow: inset 1px 0 0 var(--color-borders-default); }
 .clickable { cursor: pointer; }
 .clickable:hover td { background: var(--color-gray-light); }
 .empty { padding: 40px 16px; text-align: center; color: var(--color-text-light); }
@@ -607,7 +614,7 @@ ol.lms-list { list-style: decimal; }
     }));
   }
   function DataTable(props) {
-    return h('div', { className: 'table-scroll' },
+    return h('div', { className: 'table-scroll' + (props.dense ? ' dense' : '') + (props.pinLast ? ' pin-last' : '') },
       h(T.Table, { tableClassName: '!min-w-0' },
         h('thead', null, h('tr', null, props.cols.map(function (c) { return h(T.TH, { key: c }, c); }))),
         h('tbody', null, props.rows.length ? props.rows : h('tr', null, h(T.TD, { colSpan: props.cols.length }, h('div', { className: 'empty body-md-regular' }, props.empty || '아직 항목이 없어요.'))))));
@@ -1564,13 +1571,15 @@ ol.lms-list { list-style: decimal; }
       return list.map(function (d) {
         var s = dealStatus(d);
         return h('tr', { key: d.id },
-          h(T.TD, null, d.customer, d.link ? h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, '고객사 진행 연결') : null), h(T.TD, null, segLabel(d.segment)), h(T.TD, null, productLabel(d)),
+          h(T.TD, { className: 'name-cell' }, d.customer, h('div', { className: 'body-sm-regular muted' }, segLabel(d.segment)),
+            d.link ? h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, '고객사 진행 연결') : null),
+          h(T.TD, null, d.ai && d.router ? h(F, null, h('div', null, 'Timely AI'), h('div', null, 'Timely Router')) : productLabel(d)),   // 두 제품이면 두 줄로 적어 칸을 좁힌다
           h(T.TD, null, h('span', { className: 'num' }, d.ai ? won(d.ai) + ' · ' + rateLabel(d) : '-')),
           h(T.TD, null, h('span', { className: 'num' }, d.router ? won(d.router) + ' · ' + routerRateLabel(d) : '-')),
           h(T.TD, null, d.mergeLabel),
           h(T.TD, null, d.contractConfirmed ? h(F, null, '계약 완료', h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, '본사 계약 기록 ' + shortDate(d.closedAt)))
             : editable && !dealOut(d) && d.review.status !== '반려'
-            ? h('select', { className: 'native', style: { width: 120, height: 32 }, value: d.stage, 'aria-label': d.customer + ' 진행 단계',
+            ? h('select', { className: 'native', style: { width: 108, height: 32 }, value: d.stage, 'aria-label': d.customer + ' 진행 단계',
                 onChange: function (e) {
                   var v = e.target.value;
                   if (v === '계약 완료' || d.stage === '계약 완료') { setPendingStage({ deal: d, value: v }); stageAsk.show(); }
@@ -1580,11 +1589,12 @@ ol.lms-list { list-style: decimal; }
                 STAGES.filter(function (x) { return x !== '계약 완료' || !d.link || d.stage === '계약 완료'; }).map(function (x) { return h('option', { key: x }, x); }))
             : d.stage),
           h(T.TD, null, h(T.Badge, { theme: s.theme }, s.text)),
-          h(T.TD, null, h('span', { className: 'num' }, d.protectEnd ? d.protectEnd + (d.review.extended ? ' (연장)' : '') : '-')),
+          h(T.TD, null, h('span', { className: 'num' }, d.protectEnd || '-'), d.protectEnd && d.review.extended ? h('div', { className: 'body-sm-regular muted' }, '연장') : null),
           editable ? h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setDealMsg(null); setManageId(d.id); } }, '관리')) : null);
       });
     }
-    var dealCols = ['고객사', '고객 유형', '제품', 'AI 금액 · AI 수수료율', 'Router 금액 · Router 수수료율', '동일 고객 합산', '단계', '등록 상태', '보호 만료'];
+    // 고객 유형은 고객사 이름 아래 줄에 적는다(칸을 따로 두면 표가 포털 폭을 넘는다).
+    var dealCols = ['고객사', '제품', 'AI 금액 · 수수료율', 'Router 금액 · 수수료율', '동일 고객 합산', '단계', '등록 상태', '보호 만료'];
 
     var body;
     if (tab === '대시보드') {
@@ -1605,12 +1615,12 @@ ol.lms-list { list-style: decimal; }
           P('body-md-regular num', m.sales >= nt.min ? '판매 실적 기준을 채웠어요. 다음 재산정 때 인증 인력·레퍼런스와 함께 심사해요.' : Math.round(m.sales / nt.min * 100) + '% 달성 · 남은 금액 ' + won(nt.min - m.sales)))
           : h(Notice, { kind: 'ok', title: '최상위 등급이에요' }),
         P('head-sm-bold', '최근 딜'),
-        h(DataTable, { cols: dealCols, rows: dealRows(deals.slice(0, 3), false), empty: '등록한 딜이 없어요. 딜 등록·관리 탭에서 첫 딜을 등록해 보세요.' }));
+        h(DataTable, { dense: true, cols: dealCols, rows: dealRows(deals.slice(0, 3), false), empty: '등록한 딜이 없어요. 딜 등록·관리 탭에서 첫 딜을 등록해 보세요.' }));
     } else if (tab === '딜 등록·관리') {
       body = h(F, null, frozen ? null : h(DealForm, { uid: uid, pricing: pricingOf(partner) }), P('head-sm-bold', '전체 딜'),
         frozen ? null : P('body-md-regular muted', '"관리"를 누르면 딜 내용을 고치거나, 본사 검토 전인 딜의 등록을 철회하거나, 놓친 딜을 실주로 닫을 수 있어요.'),
         dealMsg ? h(Notice, { kind: 'ok' }, dealMsg) : null,
-        h(DataTable, { cols: frozen ? dealCols : dealCols.concat(['관리']), rows: dealRows(deals, !frozen), empty: '등록한 딜이 없어요.' }));
+        h(DataTable, { dense: true, pinLast: !frozen, cols: frozen ? dealCols : dealCols.concat(['관리']), rows: dealRows(deals, !frozen), empty: '등록한 딜이 없어요.' }));
     } else if (tab === '고객사 진행') {
       body = h(PortalCustomers, { uid: uid, readOnly: frozen, deals: deals, quotes: quotes, onNewQuote: openNewQuote, onShowQuotes: function (c) { setQuoteQuery(c.name); setTab('견적서'); } });
     } else if (tab === '견적서') {
