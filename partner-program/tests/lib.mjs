@@ -49,12 +49,15 @@ export async function open(hash = 'portal', opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1440, height: 1000 } });
   await ctx.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(SITE, 'cdn', r.request().url().split('/').pop())) }));
   await ctx.addInitScript(fs.readFileSync(path.join(here, 'mock.js'), 'utf8'));
+  // opts.seed: 화면이 뜨기 전에 가짜 저장소에 넣어 둘 문서 { '경로': 내용 }
+  if (opts.seed) await ctx.addInitScript((seed) => { Object.assign(window.__store, seed); }, opts.seed);
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
   await p.goto('http://127.0.0.1:' + p0 + '/index.html#' + hash);
-  await p.waitForFunction(() => document.querySelector('#app') && document.querySelector('#app').innerText.length > 50, null, { timeout: 20000 });
+  try { await p.waitForFunction(() => document.querySelector('#app') && document.querySelector('#app').innerText.length > 50, null, { timeout: 20000 }); }
+  catch (e) { throw new Error('화면이 뜨지 않았어요. ' + (errs.join(' | ') || e.message)); }   // 화면 오류가 있으면 그 내용을 보여 준다
   await p.waitForTimeout(1200);
   const t = (ms) => p.waitForTimeout(ms);
   const txt = async (sel) => (await p.locator(sel).first().innerText()).replace(/\s+/g, ' ');
