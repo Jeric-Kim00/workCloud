@@ -1006,24 +1006,32 @@ ol.lms-list { list-style: decimal; }
      공식 타임리 로고(상단 바에 그린 logo-timely)와 브랜드 보라로 등급별 배지를 그려 PNG로 만든다. 등급에 따라 바탕이 달라진다. */
   var BADGES = {}, badgeListeners = [], badgeStarted = false;
   function drawBadge(tier, logo) {
-    var solid = tier === 'Premier', soft = tier === 'Advanced';
+    var premier = tier === 'Premier', soft = tier === 'Advanced';
     var H = 200, pad = 44, lh = 60, lw = Math.round(lh * logo.naturalWidth / logo.naturalHeight), gap = 34;
     var f1 = '600 24px Pretendard, -apple-system, "Segoe UI", sans-serif', f2 = '700 46px Pretendard, -apple-system, "Segoe UI", sans-serif';
     var cv = document.createElement('canvas'), cx = cv.getContext('2d');
     function spaced(v) { try { cx.letterSpacing = v; } catch (e) {} }
     cx.font = f1; spaced('4px'); var w1 = cx.measureText('OFFICIAL PARTNER').width;
     cx.font = f2; spaced('0px'); var w2 = cx.measureText(tier).width;
-    var textX = pad + lw + gap + 2 + gap, W = Math.ceil(textX + Math.max(w1, w2) + pad);
+    var star = premier ? 46 : 0;                       // Premier만 등급 이름 앞에 별 표시가 붙는다
+    var panelX = pad + lw + gap, textX = panelX + (premier ? 0 : 2) + gap, W = Math.ceil(textX + Math.max(w1, w2 + star) + pad);
     cv.width = W; cv.height = H;
-    var r = 28;
-    cx.beginPath(); cx.moveTo(1 + r, 1); cx.arcTo(W - 1, 1, W - 1, H - 1, r); cx.arcTo(W - 1, H - 1, 1, H - 1, r); cx.arcTo(1, H - 1, 1, 1, r); cx.arcTo(1, 1, W - 1, 1, r); cx.closePath();
-    cx.fillStyle = solid ? '#5e0aff' : soft ? '#f8f5ff' : '#ffffff'; cx.fill();
-    cx.lineWidth = 2; cx.strokeStyle = solid ? '#5e0aff' : soft ? '#5e0aff' : '#c9cdd2'; cx.stroke();
+    var r = 28, bw = premier ? 6 : 2, o = bw / 2;
+    function outline() { cx.beginPath(); cx.moveTo(o + r, o); cx.arcTo(W - o, o, W - o, H - o, r); cx.arcTo(W - o, H - o, o, H - o, r); cx.arcTo(o, H - o, o, o, r); cx.arcTo(o, o, W - o, o, r); cx.closePath(); }
+    outline(); cx.fillStyle = soft ? '#f8f5ff' : '#ffffff'; cx.fill();
+    if (premier) {   // 로고는 흰 바탕에 검은색 그대로 두고, 오른쪽 칸만 보라로 채운다
+      cx.save(); outline(); cx.clip(); cx.fillStyle = '#5e0aff'; cx.fillRect(panelX, 0, W - panelX, H); cx.restore();
+    } else { cx.fillStyle = '#c9cdd2'; cx.fillRect(panelX, 52, 2, H - 104); }
+    outline(); cx.lineWidth = bw; cx.strokeStyle = premier || soft ? '#5e0aff' : '#c9cdd2'; cx.stroke();
     cx.drawImage(logo, pad, (H - lh) / 2, lw, lh);
-    cx.fillStyle = solid ? 'rgba(255,255,255,.45)' : '#c9cdd2'; cx.fillRect(pad + lw + gap, 52, 2, H - 104);
     cx.textBaseline = 'alphabetic';
-    cx.font = f1; spaced('4px'); cx.fillStyle = solid ? '#ffffff' : '#4d5053'; cx.fillText('OFFICIAL PARTNER', textX, 84);
-    cx.font = f2; spaced('0px'); cx.fillStyle = solid ? '#ffffff' : '#5e0aff'; cx.fillText(tier, textX, 140);
+    cx.font = f1; spaced('4px'); cx.fillStyle = premier ? '#e2d6ff' : '#4d5053'; cx.fillText('OFFICIAL PARTNER', textX, 84);
+    if (premier) {   // 네 갈래 별
+      var sx = textX + 17, sy = 123, R = 17, q = 5;
+      cx.beginPath(); cx.moveTo(sx, sy - R); cx.quadraticCurveTo(sx + q - 2, sy - q + 2, sx + R, sy); cx.quadraticCurveTo(sx + q - 2, sy + q - 2, sx, sy + R); cx.quadraticCurveTo(sx - q + 2, sy + q - 2, sx - R, sy); cx.quadraticCurveTo(sx - q + 2, sy - q + 2, sx, sy - R); cx.closePath();
+      cx.fillStyle = '#ffffff'; cx.fill();
+    }
+    cx.font = f2; spaced('0px'); cx.fillStyle = premier ? '#ffffff' : '#5e0aff'; cx.fillText(tier, textX + star, 140);
     return cv.toDataURL('image/png');
   }
   // 원형 인장형 배지. 바깥 띠 색으로 등급을 구분하고, 가운데 흰 원에 검은 로고를 그대로 넣는다.
@@ -1071,7 +1079,7 @@ ol.lms-list { list-style: decimal; }
       var imgs = await Promise.all([loadImage(light.src), loadImage(dark.src)]);
       try { await Promise.all([document.fonts.load('600 24px Pretendard'), document.fonts.load('700 46px Pretendard')]); } catch (e) {}
       try { await Promise.all([document.fonts.load('700 80px Pretendard'), document.fonts.load('600 50px Pretendard')]); } catch (e) {}
-      TIERS.forEach(function (t) { BADGES[t.name] = drawBadge(t.name, t.name === 'Premier' ? imgs[1] : imgs[0]); SEALS[t.name] = drawSeal(t.name, imgs[0]); });
+      TIERS.forEach(function (t) { BADGES[t.name] = drawBadge(t.name, imgs[0]); SEALS[t.name] = drawSeal(t.name, imgs[0]); });
       badgeListeners.forEach(function (fn) { fn(); });
     } catch (e) {}
   }
