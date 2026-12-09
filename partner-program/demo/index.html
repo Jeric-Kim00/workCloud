@@ -1026,6 +1026,38 @@ ol.lms-list { list-style: decimal; }
     cx.font = f2; spaced('0px'); cx.fillStyle = solid ? '#ffffff' : '#5e0aff'; cx.fillText(tier, textX, 140);
     return cv.toDataURL('image/png');
   }
+  // 원형 인장형 배지. 바깥 띠 색으로 등급을 구분하고, 가운데 흰 원에 검은 로고를 그대로 넣는다.
+  var SEALS = {};
+  function drawSeal(tier, logo) {
+    var c = { Registered: { band: '#f7f8f9', ring: '#c9cdd2', txt: '#4d5053', dot: '#8e959d' }, Advanced: { band: '#e2d6ff', ring: '#5e0aff', txt: '#4d00e0', dot: '#5e0aff' }, Premier: { band: '#5e0aff', ring: '#5e0aff', txt: '#ffffff', dot: '#e2d6ff' } }[tier];
+    var S = 1200, mid = S / 2, cv = document.createElement('canvas'), cx = cv.getContext('2d');
+    cv.width = S; cv.height = S;
+    var sans = 'Pretendard, -apple-system, "Segoe UI", sans-serif';
+    function disc(r, fill, stroke, w) { cx.beginPath(); cx.arc(mid, mid, r, 0, Math.PI * 2); cx.fillStyle = fill; cx.fill(); cx.lineWidth = w; cx.strokeStyle = stroke; cx.stroke(); }
+    disc(584, c.band, c.ring, 12);
+    disc(412, '#ffffff', c.ring, 6);
+    // 글자를 한 자씩 원을 따라 놓는다. top이면 위쪽 호(글자 위가 바깥), 아니면 아래쪽 호(글자 위가 안쪽).
+    function arcText(text, r, font, gap, top) {
+      cx.font = font; cx.fillStyle = c.txt; cx.textAlign = 'center'; cx.textBaseline = 'alphabetic';
+      var ws = text.split('').map(function (ch) { return cx.measureText(ch).width + gap; }), total = ws.reduce(function (a, b) { return a + b; }, 0) - gap;
+      var pos = -total / 2;
+      text.split('').forEach(function (ch, i) {
+        var at = (pos + (ws[i] - gap) / 2) / r, a = top ? -Math.PI / 2 + at : Math.PI / 2 - at;
+        cx.save(); cx.translate(mid + r * Math.cos(a), mid + r * Math.sin(a)); cx.rotate(top ? a + Math.PI / 2 : a - Math.PI / 2); cx.fillText(ch, 0, 0); cx.restore();
+        pos += ws[i];
+      });
+    }
+    arcText('OFFICIAL PARTNER', 486, '700 80px ' + sans, 18, true);
+    arcText('PARTNER NETWORK', 524, '600 50px ' + sans, 14, false);
+    [104, S - 104].forEach(function (x) { cx.beginPath(); cx.arc(x, mid, 12, 0, Math.PI * 2); cx.fillStyle = c.dot; cx.fill(); });
+    var k = Math.min(560 / logo.naturalWidth, 190 / logo.naturalHeight), lw = logo.naturalWidth * k, lh = logo.naturalHeight * k;
+    cx.drawImage(logo, mid - lw / 2, 464 - lh / 2, lw, lh);
+    cx.fillStyle = '#5e0aff'; cx.fillRect(mid - 100, 600, 200, 6);
+    cx.font = '700 100px ' + sans; cx.textAlign = 'center'; cx.textBaseline = 'alphabetic'; cx.fillText(tier, mid, 744);
+    return cv.toDataURL('image/png');
+  }
+  var BADGE_SHAPES = { wide: '가로형', seal: '원형 인장형' };
+  function badgeSrc(tier, shape) { return (shape === 'seal' ? SEALS : BADGES)[tier] || ''; }
   function loadImage(src) { return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = src; }); }
   async function initBadges() {
     if (badgeStarted) return; badgeStarted = true;
@@ -1038,7 +1070,8 @@ ol.lms-list { list-style: decimal; }
       if (!light) return;
       var imgs = await Promise.all([loadImage(light.src), loadImage(dark.src)]);
       try { await Promise.all([document.fonts.load('600 24px Pretendard'), document.fonts.load('700 46px Pretendard')]); } catch (e) {}
-      TIERS.forEach(function (t) { BADGES[t.name] = drawBadge(t.name, t.name === 'Premier' ? imgs[1] : imgs[0]); });
+      try { await Promise.all([document.fonts.load('700 80px Pretendard'), document.fonts.load('600 50px Pretendard')]); } catch (e) {}
+      TIERS.forEach(function (t) { BADGES[t.name] = drawBadge(t.name, t.name === 'Premier' ? imgs[1] : imgs[0]); SEALS[t.name] = drawSeal(t.name, imgs[0]); });
       badgeListeners.forEach(function (fn) { fn(); });
     } catch (e) {}
   }
@@ -1052,30 +1085,33 @@ ol.lms-list { list-style: decimal; }
     return BADGES;
   }
   function BadgeImg(props) {
-    var src = useBadges()[props.tier];
-    return src ? h('img', { className: 'pbadge', src: src, style: { height: props.height || 48 }, alt: 'Timely Official Partner ' + props.tier + ' 배지' }) : null;
+    useBadges();
+    var src = badgeSrc(props.tier, props.shape);
+    return src ? h('img', { className: 'pbadge', src: src, style: { height: props.height || 48 }, alt: 'Timely Official Partner ' + props.tier + ' ' + (props.shape === 'seal' ? '원형 인장' : '배지') }) : null;
   }
-  async function saveBadgeFile(tier) {
-    var src = BADGES[tier], dl = null;
+  async function saveBadgeFile(tier, shape) {
+    var src = badgeSrc(tier, shape), dl = null;
     if (!src) return { kind: 'danger', text: '배지를 아직 만들지 못했어요. 잠시 후 다시 시도해 주세요.' };
     try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) {}
     if (!dl) return { kind: 'danger', text: '이 화면에서는 파일을 저장할 수 없어요.' };
     var bin = atob(src.split(',')[1]), bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    try { await dl.save({ filename: 'timely-official-partner-' + tier.toLowerCase() + '.png', data: new Blob([bytes], { type: 'image/png' }) }); return { kind: 'ok', text: '배지 이미지를 저장했어요.' }; }
+    try { await dl.save({ filename: 'timely-official-partner-' + (shape === 'seal' ? 'seal-' : '') + tier.toLowerCase() + '.png', data: new Blob([bytes], { type: 'image/png' }) }); return { kind: 'ok', text: '배지 이미지를 저장했어요.' }; }
     catch (e) { return e && e.code === 'declined' ? null : { kind: 'danger', text: '파일을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' }; }
   }
   function PartnerBadgeBox(props) {
     var ms = useState(null), msg = ms[0], setMsg = ms[1];
+    var sh = useState('wide'), shape = sh[0], setShape = sh[1];
     return h('div', { className: 'box stack' },
-      h('div', { className: 'stack-s' }, P('head-sm-bold', '공식 파트너 배지'), P('body-md-regular muted', '홈페이지, 제안서, 명함에 쓸 수 있는 ' + props.tier + ' 등급 배지예요. 등급이 바뀌면 배지도 바뀌어요.')),
-      h('div', null, h(BadgeImg, { tier: props.tier, height: 72 })),
+      h('div', { className: 'stack-s' }, P('head-sm-bold', '공식 파트너 배지'), P('body-md-regular muted', '홈페이지, 제안서, 명함에 쓸 수 있는 ' + props.tier + ' 등급 배지예요. 가로형과 원형 인장형 중에 골라 쓸 수 있고, 등급이 바뀌면 배지도 바뀌어요.')),
+      h(Radio, { options: Object.keys(BADGE_SHAPES).map(function (k) { return BADGE_SHAPES[k]; }), value: BADGE_SHAPES[shape], onValue: function (v) { setMsg(null); setShape(v === BADGE_SHAPES.seal ? 'seal' : 'wide'); } }),
+      h('div', null, h(BadgeImg, { tier: props.tier, shape: shape, height: shape === 'seal' ? 180 : 72 })),
       h('ul', { className: 'tier-list body-sm-regular muted' },
         h('li', null, '파트너 자격이 유지되는 동안에만 쓸 수 있어요.'),
         h('li', null, '색, 비율, 글자를 바꾸지 말고 주변에 여백을 두고 써 주세요.'),
         h('li', null, '견적서는 타임리 명의로 발행해서 배지가 들어가지 않아요. 회사명은 견적서의 "영업 파트너" 줄에 들어가요.')),
       msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
-      h('div', null, h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: async function () { var r = await saveBadgeFile(props.tier); if (r) setMsg(r); } }, '배지 이미지 저장 (PNG)')));
+      h('div', null, h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: async function () { var r = await saveBadgeFile(props.tier, shape); if (r) setMsg(r); } }, BADGE_SHAPES[shape] + ' 배지 저장 (PNG)')));
   }
 
   /* ───────── 상단 바 ───────── */
