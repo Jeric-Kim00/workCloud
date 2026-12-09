@@ -1039,7 +1039,7 @@ ol.lms-list { list-style: decimal; }
       cx.restore();
       cx.fillStyle = '#cdbdff'; cx.fillRect(panelX - 1, 0, 2, H);
     } else { cx.fillStyle = '#c9cdd2'; cx.fillRect(panelX, 52, 2, H - 104); }
-    outline(); cx.lineWidth = bw; cx.strokeStyle = premier ? '#cdbdff' : soft ? '#5e0aff' : '#c9cdd2'; cx.stroke();
+    outline(); cx.lineWidth = bw; cx.strokeStyle = premier || soft ? '#cdbdff' : '#c9cdd2'; cx.stroke();
     cx.drawImage(logo, pad, (H - lh) / 2, lw, lh);
     cx.textBaseline = 'alphabetic';
     cx.font = f1; spaced('4px'); cx.fillStyle = premier ? '#2c1470' : '#4d5053'; cx.fillText('OFFICIAL PARTNER', textX, 84);
@@ -1054,7 +1054,7 @@ ol.lms-list { list-style: decimal; }
   // 원형 인장형 배지. 바깥 띠 색으로 등급을 구분하고, 가운데 흰 원에 검은 로고를 그대로 넣는다.
   var SEALS = {};
   function drawSeal(tier, logo) {
-    var c = { Registered: { band: '#f7f8f9', ring: '#c9cdd2', txt: '#4d5053', dot: '#8e959d' }, Advanced: { band: '#e2d6ff', ring: '#5e0aff', txt: '#4d00e0', dot: '#5e0aff' }, Premier: { band: '#5e0aff', ring: '#5e0aff', txt: '#ffffff', dot: '#e2d6ff' } }[tier];
+    var c = { Registered: { band: '#f7f8f9', ring: '#c9cdd2', txt: '#4d5053', dot: '#8e959d' }, Advanced: { band: '#e2d6ff', ring: '#cdbdff', txt: '#4d00e0', dot: '#5e0aff' }, Premier: { band: '#5e0aff', ring: '#5e0aff', txt: '#ffffff', dot: '#e2d6ff' } }[tier];
     var S = 1200, mid = S / 2, cv = document.createElement('canvas'), cx = cv.getContext('2d');
     cv.width = S; cv.height = S;
     var sans = 'Pretendard, -apple-system, "Segoe UI", sans-serif';
