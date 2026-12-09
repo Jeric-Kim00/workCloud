@@ -1,0 +1,42 @@
+# 파트너 데모 화면 검사
+
+`demo/index.html`을 가짜 저장소와 함께 브라우저로 띄워 화면을 직접 눌러 보는 검사입니다. 실제 게시본이나 실제 저장소는 건드리지 않습니다.
+
+## 준비
+
+디자인 시스템 번들, 글꼴, React는 용량이 커서 저장소에 넣지 않았습니다. 아래 파일을 `tests/.site/`에 넣어야 검사가 돌아갑니다(이 폴더는 git에서 제외됩니다).
+
+| 넣을 곳 | 어디서 받나 |
+|---|---|
+| `tests/.site/components/bundle.css`, `bundle.js` | [타임리 AI 디자인 시스템](https://claude.ai/artifact/TKYtZQh25DEXJooEKNHjji) 아티팩트의 `project/components/` |
+| `tests/.site/fonts/Pretendard-*.woff2` (4개) | 같은 아티팩트의 `project/fonts/` |
+| `tests/.site/cdn/react.production.min.js`, `react-dom.production.min.js` | `https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js`, `…/react-dom/18.3.1/umd/react-dom.production.min.js` |
+
+- Claude 세션에서는 Artifact 도구의 읽기(`action: "read"`, `paths`)로 디자인 시스템 파일을 받을 수 있습니다.
+- 글꼴이 없어도 검사는 돌지만, 배지 그림의 글자 폭이 달라질 수 있습니다.
+- Node와 Playwright(Chromium 포함)가 필요합니다. `playwright`가 프로젝트에 없으면 전역 설치본을 찾아 씁니다.
+
+## 돌리기
+
+```bash
+node partner-program/tests/run.mjs          # 전부
+node partner-program/tests/run.mjs quote    # 이름에 quote가 들어간 파일만
+```
+
+실패가 있으면 종료 코드가 1입니다.
+
+## 구성
+
+| 파일 | 내용 |
+|---|---|
+| `mock.js` | 가짜 `window.claude`(저장소, 사용자, 파일 저장). 화면을 열 때마다 새로 만들어지고, 승인된 파트너이면서 관리자인 계정 하나(한빛아이티, Registered)로 시작합니다. 저장 내용은 `window.__store`, 저장한 파일은 `window.__saved`로 봅니다. |
+| `lib.mjs` | 화면 띄우기(`open`), 자주 쓰는 누르기 도우미, 결과 모으기(`suite`, `check`) |
+| `run.mjs` | `*.test.mjs`를 차례로 돌리고 결과를 요약 |
+| `quote.test.mjs` | 견적서: 할인율 직접 입력(선불 PoC, 일반 라우터), 후불 라우터 청구 조건과 본사 승인 항목, 금액 추산, 발행 요청 → 승인 → 재발행 → 반려 → 철회, 관리자 발행본 최신 버전 집계 |
+| `badge.test.mjs` | 공식 파트너 배지: 등급 카드, Premier 화면 효과, 포털에서 모양 고르기와 저장 |
+
+## 다루지 않는 것
+
+- 실제 권한 규칙(다른 사람의 데이터가 안 보이는지)은 가짜 저장소로는 확인할 수 없습니다. 게시본에서 따로 확인합니다.
+- 파트너 신청, 딜, 고객사 진행, 리베이트, 교육, 직원 화면 검사는 아직 여기에 없습니다. 다른 세션에서 만든 검사 13묶음(522개)은 저장소에 올라오지 않았습니다.
+- 여러 사람이 동시에 처리하는 경우는 다루지 않습니다.
