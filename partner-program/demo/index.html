@@ -21,7 +21,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .brand-logo.logo-dark { display: none; }
 :root[data-theme="dark"] .brand-logo.logo-light { display: none; }
 :root[data-theme="dark"] .brand-logo.logo-dark { display: flex; }
-.pbadge { display: block; width: auto; max-width: 100%; align-self: flex-start; flex: none; object-fit: contain; object-position: left center; }
+.pbadge-wrap { position: relative; display: inline-block; overflow: hidden; align-self: flex-start; flex: none; max-width: 100%; line-height: 0; }
+.pbadge { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
+/* Premier 배지: 화면에서만 빛이 비스듬히 지나간다. 저장되는 PNG에는 들어가지 않는다. */
+.pbadge-wrap.holo::after { content: ""; position: absolute; inset: -20% auto -20% 0; width: 45%; pointer-events: none; transform: translateX(-140%) skewX(-20deg);
+  background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.55) 45%, rgba(190,235,255,.45) 55%, rgba(255,255,255,0) 100%); animation: pbadge-sheen 4.5s ease-in-out infinite; }
+@keyframes pbadge-sheen { 0%, 55% { transform: translateX(-140%) skewX(-20deg); } 100% { transform: translateX(380%) skewX(-20deg); } }
+@media (prefers-reduced-motion: reduce) { .pbadge-wrap.holo::after { animation: none; display: none; } }
 .brand-mark { width: 24px; height: 24px; border-radius: 8px; background: var(--color-primary-default); color: var(--color-text-button-fill-text); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
 .nav { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; overflow-x: auto; }
 .nav-link { background: none; border: 0; cursor: pointer; padding: 8px 10px; border-radius: 8px; color: var(--color-text-light); font: inherit; white-space: nowrap; }
@@ -1016,7 +1022,7 @@ ol.lms-list { list-style: decimal; }
     var star = premier ? 46 : 0;                       // Premier만 등급 이름 앞에 별 표시가 붙는다
     var panelX = pad + lw + gap, textX = panelX + (premier ? 0 : 2) + gap, W = Math.ceil(textX + Math.max(w1, w2 + star) + pad);
     cv.width = W; cv.height = H;
-    var r = 28, bw = premier ? 6 : 2, o = bw / 2;
+    var r = 28, bw = premier ? 3 : 2, o = bw / 2;
     function outline() { cx.beginPath(); cx.moveTo(o + r, o); cx.arcTo(W - o, o, W - o, H - o, r); cx.arcTo(W - o, H - o, o, H - o, r); cx.arcTo(o, H - o, o, o, r); cx.arcTo(o, o, W - o, o, r); cx.closePath(); }
     outline(); cx.fillStyle = soft ? '#f8f5ff' : '#ffffff'; cx.fill();
     if (premier) {   // 로고는 흰 바탕에 검은색 그대로 두고, 오른쪽 칸만 보라로 채운다
@@ -1031,9 +1037,9 @@ ol.lms-list { list-style: decimal; }
       [[0, 0], [0.25, 0], [0.4, 0.6], [0.5, 0], [0.72, 0], [0.82, 0.4], [0.9, 0], [1, 0]].forEach(function (st) { sheen.addColorStop(st[0], 'rgba(255,255,255,' + st[1] + ')'); });
       cx.fillStyle = sheen; cx.fillRect(panelX, 0, W - panelX, H);
       cx.restore();
-      cx.fillStyle = '#5e0aff'; cx.fillRect(panelX - 2, 0, 4, H);
+      cx.fillStyle = '#cdbdff'; cx.fillRect(panelX - 1, 0, 2, H);
     } else { cx.fillStyle = '#c9cdd2'; cx.fillRect(panelX, 52, 2, H - 104); }
-    outline(); cx.lineWidth = bw; cx.strokeStyle = premier || soft ? '#5e0aff' : '#c9cdd2'; cx.stroke();
+    outline(); cx.lineWidth = bw; cx.strokeStyle = premier ? '#cdbdff' : soft ? '#5e0aff' : '#c9cdd2'; cx.stroke();
     cx.drawImage(logo, pad, (H - lh) / 2, lw, lh);
     cx.textBaseline = 'alphabetic';
     cx.font = f1; spaced('4px'); cx.fillStyle = premier ? '#2c1470' : '#4d5053'; cx.fillText('OFFICIAL PARTNER', textX, 84);
@@ -1060,7 +1066,7 @@ ol.lms-list { list-style: decimal; }
       var n = 60, ro = 594, ri = 574;
       cx.beginPath();
       for (var i = 0; i <= n * 2; i++) { var a0 = i * Math.PI / n, rr = i % 2 ? ri : ro; cx[i ? 'lineTo' : 'moveTo'](mid + rr * Math.cos(a0), mid + rr * Math.sin(a0)); }
-      cx.closePath(); cx.fillStyle = '#5e0aff'; cx.fill();
+      cx.closePath(); cx.fillStyle = '#cdbdff'; cx.fill();
       var foil = ['#cdbdff', '#a9e4ff', '#b8ffe1', '#fff4b8', '#ffc4e4', '#cdbdff', '#a9e4ff', '#b8ffe1', '#fff4b8', '#ffc4e4', '#cdbdff'], g;
       if (cx.createConicGradient) { g = cx.createConicGradient(-Math.PI / 3, mid, mid); foil.forEach(function (col, j) { g.addColorStop(j / (foil.length - 1), col); }); }
       else { g = cx.createLinearGradient(0, 0, S, S); foil.slice(0, 6).forEach(function (col, j) { g.addColorStop(j / 5, col); }); }
@@ -1071,9 +1077,8 @@ ol.lms-list { list-style: decimal; }
       var sheen = cx.createLinearGradient(160, 120, 1040, 1080);
       [[0, 0], [0.3, 0], [0.42, 0.6], [0.5, 0], [0.7, 0], [0.8, 0.4], [0.88, 0], [1, 0]].forEach(function (st) { sheen.addColorStop(st[0], 'rgba(255,255,255,' + st[1] + ')'); });
       cx.fillStyle = sheen; cx.fillRect(0, 0, S, S); cx.restore();
-      cx.lineWidth = 8; cx.strokeStyle = '#5e0aff'; cx.beginPath(); cx.arc(mid, mid, 566, 0, Math.PI * 2); cx.stroke();
-      disc(412, '#ffffff', '#5e0aff', 8);
-      cx.lineWidth = 2; cx.strokeStyle = '#cdbdff'; cx.beginPath(); cx.arc(mid, mid, 394, 0, Math.PI * 2); cx.stroke();
+      cx.lineWidth = 4; cx.strokeStyle = '#ffffff'; cx.beginPath(); cx.arc(mid, mid, 566, 0, Math.PI * 2); cx.stroke();
+      disc(412, '#ffffff', '#cdbdff', 4);
       c = { txt: '#2c1470', dot: '#5e0aff' };
     } else {
       disc(584, c.band, c.ring, 12);
@@ -1131,7 +1136,10 @@ ol.lms-list { list-style: decimal; }
   function BadgeImg(props) {
     useBadges();
     var src = badgeSrc(props.tier, props.shape);
-    return src ? h('img', { className: 'pbadge', src: src, style: { height: props.height || 48 }, alt: 'Timely Official Partner ' + props.tier + ' ' + (props.shape === 'seal' ? '원형 인장' : '배지') }) : null;
+    if (!src) return null;
+    var ht = props.height || 48, seal = props.shape === 'seal';
+    return h('span', { className: 'pbadge-wrap' + (props.tier === 'Premier' ? ' holo' : ''), style: { height: ht, borderRadius: seal ? '50%' : Math.round(ht * 0.14) } },
+      h('img', { className: 'pbadge', src: src, alt: 'Timely Official Partner ' + props.tier + ' ' + (seal ? '원형 인장' : '배지') }));
   }
   async function saveBadgeFile(tier, shape) {
     var src = badgeSrc(tier, shape), dl = null;
