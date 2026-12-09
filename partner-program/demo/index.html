@@ -1042,8 +1042,32 @@ ol.lms-list { list-style: decimal; }
     cv.width = S; cv.height = S;
     var sans = 'Pretendard, -apple-system, "Segoe UI", sans-serif';
     function disc(r, fill, stroke, w) { cx.beginPath(); cx.arc(mid, mid, r, 0, Math.PI * 2); cx.fillStyle = fill; cx.fill(); cx.lineWidth = w; cx.strokeStyle = stroke; cx.stroke(); }
-    disc(584, c.band, c.ring, 12);
-    disc(412, '#ffffff', c.ring, 6);
+    var holo = tier === 'Premier';
+    function star4(x, y, R, fill) { var q = R * 0.2; cx.beginPath(); cx.moveTo(x, y - R); cx.quadraticCurveTo(x + q, y - q, x + R, y); cx.quadraticCurveTo(x + q, y + q, x, y + R); cx.quadraticCurveTo(x - q, y + q, x - R, y); cx.quadraticCurveTo(x - q, y - q, x, y - R); cx.closePath(); cx.fillStyle = fill; cx.fill(); }
+    if (holo) {
+      // Premier: 물결 테두리 + 홀로그램 박 느낌의 띠(무지갯빛 원뿔 그라데이션, 방사형 잔선, 비스듬한 광택)
+      var n = 60, ro = 594, ri = 574;
+      cx.beginPath();
+      for (var i = 0; i <= n * 2; i++) { var a0 = i * Math.PI / n, rr = i % 2 ? ri : ro; cx[i ? 'lineTo' : 'moveTo'](mid + rr * Math.cos(a0), mid + rr * Math.sin(a0)); }
+      cx.closePath(); cx.fillStyle = '#5e0aff'; cx.fill();
+      var foil = ['#cdbdff', '#a9e4ff', '#b8ffe1', '#fff4b8', '#ffc4e4', '#cdbdff', '#a9e4ff', '#b8ffe1', '#fff4b8', '#ffc4e4', '#cdbdff'], g;
+      if (cx.createConicGradient) { g = cx.createConicGradient(-Math.PI / 3, mid, mid); foil.forEach(function (col, j) { g.addColorStop(j / (foil.length - 1), col); }); }
+      else { g = cx.createLinearGradient(0, 0, S, S); foil.slice(0, 6).forEach(function (col, j) { g.addColorStop(j / 5, col); }); }
+      cx.beginPath(); cx.arc(mid, mid, 566, 0, Math.PI * 2); cx.fillStyle = g; cx.fill();
+      cx.save(); cx.beginPath(); cx.arc(mid, mid, 566, 0, Math.PI * 2); cx.arc(mid, mid, 412, 0, Math.PI * 2, true); cx.clip();
+      cx.strokeStyle = 'rgba(255,255,255,.4)'; cx.lineWidth = 2;
+      for (var k = 0; k < 240; k++) { var a1 = k * Math.PI / 120; cx.beginPath(); cx.moveTo(mid + 412 * Math.cos(a1), mid + 412 * Math.sin(a1)); cx.lineTo(mid + 566 * Math.cos(a1), mid + 566 * Math.sin(a1)); cx.stroke(); }
+      var sheen = cx.createLinearGradient(160, 120, 1040, 1080);
+      [[0, 0], [0.3, 0], [0.42, 0.6], [0.5, 0], [0.7, 0], [0.8, 0.4], [0.88, 0], [1, 0]].forEach(function (st) { sheen.addColorStop(st[0], 'rgba(255,255,255,' + st[1] + ')'); });
+      cx.fillStyle = sheen; cx.fillRect(0, 0, S, S); cx.restore();
+      cx.lineWidth = 8; cx.strokeStyle = '#5e0aff'; cx.beginPath(); cx.arc(mid, mid, 566, 0, Math.PI * 2); cx.stroke();
+      disc(412, '#ffffff', '#5e0aff', 8);
+      cx.lineWidth = 2; cx.strokeStyle = '#cdbdff'; cx.beginPath(); cx.arc(mid, mid, 394, 0, Math.PI * 2); cx.stroke();
+      c = { txt: '#2c1470', dot: '#5e0aff' };
+    } else {
+      disc(584, c.band, c.ring, 12);
+      disc(412, '#ffffff', c.ring, 6);
+    }
     // 글자를 한 자씩 원을 따라 놓는다. top이면 위쪽 호(글자 위가 바깥), 아니면 아래쪽 호(글자 위가 안쪽).
     function arcText(text, r, font, gap, top) {
       cx.font = font; cx.fillStyle = c.txt; cx.textAlign = 'center'; cx.textBaseline = 'alphabetic';
@@ -1057,10 +1081,11 @@ ol.lms-list { list-style: decimal; }
     }
     arcText('OFFICIAL PARTNER', 486, '700 80px ' + sans, 18, true);
     arcText('PARTNER NETWORK', 524, '600 50px ' + sans, 14, false);
-    [104, S - 104].forEach(function (x) { cx.beginPath(); cx.arc(x, mid, 12, 0, Math.PI * 2); cx.fillStyle = c.dot; cx.fill(); });
+    [112, S - 112].forEach(function (x) { if (holo) star4(x, mid, 26, c.dot); else { cx.beginPath(); cx.arc(x, mid, 12, 0, Math.PI * 2); cx.fillStyle = c.dot; cx.fill(); } });
     var k = Math.min(560 / logo.naturalWidth, 190 / logo.naturalHeight), lw = logo.naturalWidth * k, lh = logo.naturalHeight * k;
     cx.drawImage(logo, mid - lw / 2, 464 - lh / 2, lw, lh);
     cx.fillStyle = '#5e0aff'; cx.fillRect(mid - 100, 600, 200, 6);
+    if (holo) { star4(mid - 136, 603, 18, '#5e0aff'); star4(mid + 136, 603, 18, '#5e0aff'); }
     cx.font = '700 100px ' + sans; cx.textAlign = 'center'; cx.textBaseline = 'alphabetic'; cx.fillText(tier, mid, 744);
     return cv.toDataURL('image/png');
   }
