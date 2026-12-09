@@ -1073,7 +1073,7 @@ ol.lms-list { list-style: decimal; }
       h('ul', { className: 'tier-list body-sm-regular muted' },
         h('li', null, '파트너 자격이 유지되는 동안에만 쓸 수 있어요.'),
         h('li', null, '색, 비율, 글자를 바꾸지 말고 주변에 여백을 두고 써 주세요.'),
-        h('li', null, '견적서에는 견적서 설정의 로고에서 "공식 파트너 배지"를 고르면 들어가요.')),
+        h('li', null, '견적서는 타임리 명의로 발행해서 배지가 들어가지 않아요. 회사명은 견적서의 "영업 파트너" 줄에 들어가요.')),
       msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
       h('div', null, h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: async function () { var r = await saveBadgeFile(props.tier); if (r) setMsg(r); } }, '배지 이미지 저장 (PNG)')));
   }
@@ -1528,20 +1528,25 @@ ol.lms-list { list-style: decimal; }
     if (standing === 'terminated' && tab === '교육·자료') tab = '대시보드';
     var auth = useAuth();
     var quotesQ = useCol('deals/' + uid + '/quotes');
-    var quotes = quotesQ.rows.slice().sort(function (a, b) { return String(b.updatedAt).localeCompare(String(a.updatedAt)); });
+    // 본사의 결정과 타임리 명의 발행본은 partners/<본인>/quoteReviews 에 있다. 견적마다 붙여 상태(state)를 정한다.
+    var quoteRevQ = useCol('partners/' + uid + '/quoteReviews');
+    var quoteRevById = {}; quoteRevQ.rows.forEach(function (r) { quoteRevById[r.id] = r; });
+    var quotes = quotesQ.rows.map(function (d) { var r = quoteRevById[d.id] || null; return Object.assign({}, d, { review: r, state: quoteState(d, r, !!props.onStaff) }); })
+      .sort(function (a, b) { return String(b.updatedAt).localeCompare(String(a.updatedAt)); });
     var qvs = useState(null), qv = qvs[0], setQv = qvs[1];        // 견적 작성·발행본 조회 화면
+    var qfs = useState(null), quoteFlash = qfs[0], setQuoteFlash = qfs[1];
     var qqs = useState(null), quoteQuery = qqs[0], setQuoteQuery = qqs[1];
     var quoteDefaults = useDoc('deals/' + uid + '/quoteDefaults/main');
     function quoteCtx(customer, type) { return { customer: customer, type: type, app: props.app, user: auth.user, logo: quoteDefaults.data && quoteDefaults.data.logo }; }
     function openNewQuote(customer) {
       var type = customer ? (customer.contracted ? 'ai' : 'poc') : 'router';
-      setQv({ mode: 'edit', init: { quote: newQuote(quoteCtx(customer, type)) } }); window.scrollTo(0, 0);
+      setQuoteFlash(null); setQv({ mode: 'edit', init: { quote: newQuote(quoteCtx(customer, type)) } }); window.scrollTo(0, 0);
     }
-    function openEditQuote(d) { setQv({ mode: 'edit', init: { id: d.id, rev: d.rev, issues: d.issues || [], createdAt: d.createdAt, copiedFrom: d.copiedFrom, quote: JSON.parse(JSON.stringify(d.quote)) } }); window.scrollTo(0, 0); }
+    function openEditQuote(d) { setQuoteFlash(null); setQv({ mode: 'edit', init: { id: d.id, rev: d.rev, issues: d.issues || [], createdAt: d.createdAt, copiedFrom: d.copiedFrom, quote: JSON.parse(JSON.stringify(d.quote)) } }); window.scrollTo(0, 0); }
     function openCopyQuote(d, issue) {
-      var base = newQuote(quoteCtx(null, issue.snapshot.type)), copy = JSON.parse(JSON.stringify(issue.snapshot));
+      var base = newQuote(quoteCtx(null, issue.snapshot.type)), copy = partnerDraftFrom(issue.snapshot, base);   // 타임리 명의 발행본이면 공급자 칸을 파트너 것으로 되돌린다
       copy.number = base.number; copy.quoteDate = base.quoteDate; copy.validUntil = base.validUntil;
-      setQv({ mode: 'edit', init: { quote: copy, copiedFrom: issue.number } }); window.scrollTo(0, 0);
+      setQuoteFlash(null); setQv({ mode: 'edit', init: { quote: copy, copiedFrom: issue.number } }); window.scrollTo(0, 0);
     }
     function openIssued(d, issue, fresh) { setQv({ mode: 'issued', doc: d, issue: issue, fresh: fresh }); window.scrollTo(0, 0); }
     function exitQuote() { setQv(null); setTab('견적서'); window.scrollTo(0, 0); }
@@ -1622,7 +1627,7 @@ ol.lms-list { list-style: decimal; }
     } else if (tab === '고객사 진행') {
       body = h(PortalCustomers, { uid: uid, readOnly: frozen, deals: deals, quotes: quotes, onNewQuote: openNewQuote, onShowQuotes: function (c) { setQuoteQuery(c.name); setTab('견적서'); } });
     } else if (tab === '견적서') {
-      body = h(PortalQuotes, { uid: uid, readOnly: frozen, quotes: quotes, initialQuery: quoteQuery, onNew: openNewQuote, onEdit: openEditQuote, onView: function (d, i) { openIssued(d, i, false); }, onCopy: openCopyQuote });
+      body = h(PortalQuotes, { uid: uid, readOnly: frozen, staffOwner: !!props.onStaff, quotes: quotes, flash: quoteFlash, initialQuery: quoteQuery, onNew: openNewQuote, onEdit: openEditQuote, onView: function (d, i) { openIssued(d, i, false); }, onCopy: openCopyQuote });
     } else if (tab === '리베이트') {
       body = h(F, null,
         P('body-md-regular muted', '리베이트는 본사가 정량 실적과 정성 평가를 함께 보고 결정해요. 이 화면에는 결정 결과만 보여요. 연간 등급 보너스도 확정되면 여기에 보여요.'),
@@ -1677,7 +1682,8 @@ ol.lms-list { list-style: decimal; }
         rec: learningQ.rows.filter(function (r) { return r.id === lmsKey(lvLearner.id, lv.courseId); })[0] || null,
         onExit: function () { setLv(null); setTab('교육·자료'); window.scrollTo(0, 0); } });
     }
-    if (qv && qv.mode === 'edit' && !frozen) return h(QuoteBuilder, { key: qv.init.quote.number, uid: uid, tier: partner.tier || 'Registered', init: qv.init, onExit: exitQuote, onIssued: function (d, issue) { openIssued(d, issue, true); } });
+    if (qv && qv.mode === 'edit' && !frozen) return h(QuoteBuilder, { key: qv.init.quote.number, uid: uid, tier: partner.tier || 'Registered', init: qv.init, onExit: exitQuote, onIssued: function (d, issue) { openIssued(d, issue, true); },
+      onRequested: function () { setQuoteFlash('타임리에 발행을 요청했어요. 본사가 승인하면 견적 내역에 타임리 명의 발행본이 생겨요.'); exitQuote(); } });
     if (qv && qv.mode === 'issued') return h(IssuedQuote, { key: qv.issue.number, doc: qv.doc, issue: qv.issue, fresh: qv.fresh, onExit: exitQuote, onCopy: frozen ? null : openCopyQuote });
     var infoModal = infoEdit ? h(PartnerInfoModal, { uid: uid, app: props.app, onClose: function () { setInfoEdit(false); },
       onSaved: function (labels) { setInfoEdit(false); setInfoMsg('파트너 정보를 고쳤어요. 바뀐 항목: ' + labels.join(', ')); } }) : null;
@@ -1750,7 +1756,7 @@ ol.lms-list { list-style: decimal; }
           ['table', ['탭', '하는 일'], [
             ['대시보드', '판매 실적, 예상 수수료와 지급받은 수수료, 다음 등급까지의 진행률을 봐요.'],
             ['고객사 진행', '고객사마다 PoC, 계약, 정산 단계를 기록하고 지금 누가 처리할 차례인지 확인해요.'],
-            ['견적서', '고객에게 줄 견적서를 만들고 발행본을 보관해요.'],
+            ['견적서', '고객에게 줄 견적서를 작성해 발행을 요청하고, 승인된 발행본을 받아요.'],
             ['딜 등록·관리', '영업 기회를 등록해 보호를 받고, 진행 단계를 관리해요.'],
             ['리베이트', '본사가 결정한 리베이트 결과를 확인해요.'],
             ['교육·자료', '과정을 학습하고 평가를 봐서 인증을 받아요. 학습 노트와 자료도 여기서 받아요.'],
@@ -1803,8 +1809,8 @@ ol.lms-list { list-style: decimal; }
             ['선불 PoC', '고객이 이용예산을 미리 내고 PoC를 할 때'],
             ['Timely AI', 'Timely AI를 항목별로 구성해 견적을 낼 때']]],
           ['h', '발행과 보관'],
-          ['ul', ['작성 중인 견적은 초안으로 저장돼요.', '발행하면 새 견적번호로 발행 당시 내용을 그대로 보관하고, 발행본은 고칠 수 없어요.', '내용을 바꾸려면 "복사하여 새 견적"으로 새 초안을 만들어요.', '"견적서 파일 저장"으로 받은 파일을 브라우저에서 열어 인쇄하면 PDF로 만들 수 있어요.']],
-          ['tip', '보내기 전에 확인해요', '고객 계약과 가격은 타임리가 정해요. 견적서를 고객에게 주기 전에 파트너팀과 조건을 확인해 주세요.']] },
+          ['ul', ['작성 중인 견적은 초안으로 저장돼요.', '견적서는 타임리 명의로 발행해요. "발행 요청"을 누르면 본사가 확인해 승인하고, 승인되면 견적 내역에 타임리 명의 발행본이 생겨요.', '발행본은 고칠 수 없어요. 내용을 바꾸려면 "복사하여 새 견적"으로 새 초안을 만들어 다시 요청해요.', '발행본의 "견적서 파일 저장"으로 받은 파일을 브라우저에서 열어 인쇄하면 PDF로 만들 수 있어요.']],
+          ['tip', '승인된 발행본만 보내요', '고객 계약과 가격은 타임리가 정해요. 할인과 무상 조건은 본사 승인 항목이라, 승인 전의 초안은 고객에게 보내지 않아요.']] },
         { id: 'l5', title: '공공기관·공기업 영업', minutes: 4, blocks: [
           ['p', '공공기관과 공기업도 같은 프로그램과 같은 기준으로 영업해요. 공공 전용 트랙은 따로 없어요.'],
           ['ul', ['딜을 등록할 때 고객 유형에서 공공기관 또는 공기업의 세부 유형을 골라요.', '기본 구조는 일반기업과 같아요. 타임리가 고객과 계약하고 파트너는 영업 이관 수수료를 받아요.', '공공 조달처럼 파트너가 계약 주체여야만 하는 사업은 본사 사전 승인을 받아 재판매 방식으로 진행해요.']],
@@ -1818,12 +1824,12 @@ ol.lms-list { list-style: decimal; }
         { q: 'PoC 없이 바로 계약을 진행하려면 어느 단계부터 시작하나요?', o: ['① 고객사 협의', '② PoC 스페이스 요청', '④ 계약 이관 요청', '⑦ 고객 대금 수금'], a: 2, why: '④ 계약 이관 요청은 앞 단계 없이 시작할 수 있어요.' },
         { q: '⑧ 수수료 지급 앞에 반드시 기록되어야 하는 단계는 무엇인가요?', o: ['② PoC 스페이스 요청', '③ PoC 스페이스 전달', '⑥ 스페이스·크레딧 지급', '⑦ 고객 대금 수금'], a: 3, why: '수수료는 타임리가 고객 대금을 수금한 뒤에 지급해요.' },
         { q: '매월 실제 이용한 만큼 청구하는 Router 계약에는 어떤 견적 유형을 쓰나요?', o: ['일반 라우터', '후불 라우터', '선불 PoC', 'Timely AI'], a: 1, why: '후불 라우터는 청구 주기, 청구 환율 기준, 청구할인율 같은 청구 조건을 적는 유형이에요.' },
-        { q: '이미 발행한 견적서의 내용을 바꾸려면 어떻게 하나요?', o: ['발행본을 열어 바로 고쳐요.', '"복사하여 새 견적"으로 새 초안을 만들어요.', '본사에 수정을 요청해요.', '발행본을 지우고 다시 만들어요.'], a: 1, why: '발행본은 발행 당시 내용 그대로 보관하고 고칠 수 없어요.' },
+        { q: '이미 발행한 견적서의 내용을 바꾸려면 어떻게 하나요?', o: ['발행본을 열어 바로 고쳐요.', '"복사하여 새 견적"으로 새 초안을 만들어 다시 발행을 요청해요.', '본사에 발행본을 고쳐 달라고 해요.', '발행본을 지우고 다시 만들어요.'], a: 1, why: '발행본은 발행 당시 내용 그대로 보관하고 고칠 수 없어요. 새 초안을 만들어 다시 승인을 받아요.' },
         { q: '공공 조달처럼 파트너가 계약 주체여야만 하는 사업은 어떻게 진행하나요?', o: ['파트너가 알아서 계약해요.', '진행할 수 없어요.', '본사 사전 승인을 받아 재판매 방식으로 진행해요.', '고객이 타임리와 따로 계약해요.'], a: 2, why: '기본은 타임리 총계약이고, 이런 사업만 본사 사전 승인을 받아 예외로 진행해요.' }] },
 
     { id: 'quote', track: 'practice', title: '견적서 실무',
-      summary: '견적 유형을 고르고, 후불 라우터 견적을 계산하고, 발행본을 관리하는 방법을 예시로 익혀요.',
-      goals: ['고객의 과금 방식에 맞는 견적 유형을 고를 수 있어요.', '후불 라우터 견적의 예상 금액을 직접 계산할 수 있어요.', '발행, 복사, 파일 저장을 할 수 있어요.'],
+      summary: '견적 유형을 고르고, 후불 라우터 견적을 계산하고, 발행을 요청해 발행본을 관리하는 방법을 예시로 익혀요.',
+      goals: ['고객의 과금 방식에 맞는 견적 유형을 고를 수 있어요.', '후불 라우터 견적의 예상 금액을 직접 계산할 수 있어요.', '발행 요청, 복사, 파일 저장을 할 수 있어요.'],
       lessons: [
         { id: 'l1', title: '유형 고르기', minutes: 5, blocks: [
           ['p', '견적 유형에 따라 입력 항목과 계산 방식이 달라져요. 고객이 비용을 내는 방식부터 확인하세요.'],
@@ -1846,13 +1852,13 @@ ol.lms-list { list-style: decimal; }
           ['ol', ['월 예상 이용금액(원) = 1,000 × 1,400 = 1,400,000원', '월 청구할인 = 1,400,000 × 5% = 70,000원', '예상 공급가액 = (1,400,000 − 70,000) × 12 = 15,960,000원', '부가세 = 15,960,000 × 10% = 1,596,000원', '합계 = 17,556,000원']],
           ['p', '플랫폼 이용료, 지원 서비스, 개발 비용 같은 별도 서비스비는 원화로 넣어요. 청구할인을 적용하지 않고 한 번 청구하는 금액으로 공급가액에 더해요.'],
           ['check', { q: '고객과 할인 없이 계약하기로 했어요. 청구할인율 칸은 어떻게 하나요?', o: ['비워 둬요.', '0을 넣어요.', '100을 넣어요.'], a: 1, why: '비워 두면 다음 단계로 갈 수 없어요. 할인이 없다는 것을 0으로 분명히 적어요.' }]] },
-        { id: 'l3', title: '발행, 보관, 설정', minutes: 5, blocks: [
+        { id: 'l3', title: '발행 요청, 보관, 설정', minutes: 5, blocks: [
           ['h', '견적번호와 상태'],
-          ['ul', ['견적번호는 TPN-날짜-무작위 8자리 형식으로 자동으로 만들어지고, 직접 고칠 수 있어요.', '상태는 "작성 중"과 "발행본 저장" 두 가지예요.', '발행본은 발행할 때마다 새 견적번호로 쌓이고, 견적 내역에서 다시 열어 볼 수 있어요.']],
+          ['ul', ['견적번호는 TPN-날짜-무작위 8자리 형식으로 자동으로 만들어지고, 직접 고칠 수 있어요.', '상태는 "작성 중", "승인 대기", "반려", "발행 완료"예요. 승인을 기다리는 동안에는 초안을 고칠 수 없고, 고치려면 요청을 철회해요.', '본사가 승인하면 새 견적번호로 타임리 명의 발행본이 쌓이고, 견적 내역에서 다시 열어 볼 수 있어요. 반려되면 본사 안내를 확인하고 초안을 고쳐 다시 요청해요.']],
           ['h', '견적서 설정'],
-          ['ul', ['공급자 정보는 파트너 정보의 회사명, 사업자등록번호, 주소, 전화와 로그인 계정의 이름, 이메일이 기본값이에요. 견적마다 바꿀 수 있어요.', '로고는 없음, 공식 파트너 배지, 타임리 AI 로고, Timely Router 로고, 직접 올리기 중에 골라요.', '"기본 로고로 저장"을 누르면 새 견적부터 그 로고가 기본으로 들어가요.']],
+          ['ul', ['공급자는 타임리예요. 사업자등록번호, 주소, 로고는 본사가 승인할 때 채워요.', '견적을 쓴 파트너는 견적서의 "영업 파트너" 줄에 회사명, 담당자, 전화, 이메일로 들어가요. 견적서 설정에서 견적마다 바꿀 수 있어요.', '건명도 견적서 설정에서 바꿔요.']],
           ['h', '파일로 저장하기'],
-          ['p', '"견적서 파일 저장"을 누르면 인쇄용 파일을 내려받아요. 브라우저로 열어 인쇄에서 "PDF로 저장"을 고르면 PDF가 돼요. 파일을 저장했다고 고객에게 발송되는 것은 아니에요.']] }],
+          ['p', '승인된 발행본을 열어 "견적서 파일 저장"을 누르면 인쇄용 파일을 내려받아요. 브라우저로 열어 인쇄에서 "PDF로 저장"을 고르면 PDF가 돼요. 파일을 저장했다고 고객에게 발송되는 것은 아니에요.']] }],
       quiz: [
         { q: '후불 라우터 견적에서 월 예상 이용금액(USD)을 비우면 어떻게 되나요?', o: ['발행할 수 없어요.', '금액 없이 청구 조건만 적은 견적서가 돼요.', '0원 견적서가 돼요.', '일반 라우터 유형으로 바뀌어요.'], a: 1, why: '금액 칸에는 "실사용 청구"로 나오고, 별도 서비스비가 있으면 그 금액만 합산해요.' },
         { q: '청구할인이 없는 후불 계약이에요. 청구할인율 칸에는 무엇을 넣나요?', o: ['비워 둬요.', '0', '100', '별도 협의'], a: 1, why: '청구할인율은 반드시 넣어야 하고, 할인이 없으면 0을 넣어요.' },
@@ -2384,7 +2390,7 @@ ol.lms-list { list-style: decimal; }
         h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: props.onPartner }, '파트너 포털 보기')))) : null,
       h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: ['견적서', '직원 정보'], value: tab, onChange: setTab })),
       tab === '견적서'
-        ? h(PortalQuotes, { uid: uid, quotes: quotes, notice: notice, onNew: openNew, onEdit: openEdit, onView: function (d, i) { openIssued(d, i, false); }, onCopy: openCopy })
+        ? h(PortalQuotes, { uid: uid, staff: true, quotes: quotes, notice: notice, onNew: openNew, onEdit: openEdit, onView: function (d, i) { openIssued(d, i, false); }, onCopy: openCopy })
         : h(F, null,
           h(StaffAccountBox, { uid: uid, user: user }),
           h(PasswordBox, { uid: uid }),
@@ -2861,9 +2867,10 @@ ol.lms-list { list-style: decimal; }
           props.onLink && !props.readOnly && !locked ? h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { props.onLink(c); } }, c.dealId ? '딜 연결 바꾸기' : '딜 연결') : null);
       })() : null,
       props.onNewQuote ? (function () {
-        var qs = (props.quotes || []).filter(function (d) { return d.customerId === c.id; }), issued = qs.filter(function (d) { return d.status === 'issued'; }).length;
+        var qs = (props.quotes || []).filter(function (d) { return d.customerId === c.id; }), issued = qs.filter(function (d) { return d.state ? d.state === 'issued' || d.state === 'legacy' : d.status === 'issued'; }).length;
+        var waiting = qs.filter(function (d) { return d.state === 'requested'; }).length;
         return h('div', { className: 'between' },
-          P('body-sm-regular muted', qs.length ? '견적서 ' + qs.length + '건 · 발행 ' + issued + '건' : '아직 견적서가 없어요.'),
+          P('body-sm-regular muted', qs.length ? '견적서 ' + qs.length + '건 · 발행 ' + issued + '건' + (waiting ? ' · 승인 대기 ' + waiting + '건' : '') : '아직 견적서가 없어요.'),
           h('div', { className: 'row' },
             qs.length ? h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { props.onShowQuotes(c); } }, '견적서 보기') : null,
             props.readOnly ? null : h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { props.onNewQuote(c); } }, '견적서 작성')));
@@ -2980,11 +2987,16 @@ ol.lms-list { list-style: decimal; }
       h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: function () { props.onClose(); } }, '취소'), h(T.Button, { variant: 'primaryFilled', onClick: submit }, '연결 저장')));
   }
 
+  var QKIND = { approved: '파트너 요청 · 타임리 발행', staff: '직원 발행', legacy: '예전 방식 · 파트너 명의' };
   function AdminQuotes(props) {
     var c = props.ctx;
+    var tb = useState(c.pendingQuotes.length ? '승인 대기' : '발행본'), tab = tb[0], setTab = tb[1];
     var f = useState({ query: '', type: '', partner: '' }), flt = f[0], setFlt = f[1];
     var o = useState(null), open = o[0], setOpen = o[1];
     var ms = useState(null), msg = ms[0], setMsg = ms[1];
+    var rs = useState(null), review = rs[0], setReview = rs[1];   // 검토 창에 띄운 요청. 처리하는 사이 목록에서 빠져도 창은 그대로 둔다.
+    var ds = useState(null), done = ds[0], setDone = ds[1];
+    var supDef = useDoc('deals/' + platform.uid + '/quoteDefaults/supplier');   // 승인하는 사람의 공급자 기본값(직원 화면의 직원 정보 탭)
     function set(k) { return function (v) { var n = Object.assign({}, flt); n[k] = v; setFlt(n); }; }
     function pname(id) { return c.ownerName(id); }
     var partnerOpts = { '': '전체 발행자' };
@@ -2995,11 +3007,23 @@ ol.lms-list { list-style: decimal; }
       var hay = (x.customerName + ' ' + x.issue.number + ' ' + x.draftNumber + ' ' + pname(x.partnerId)).toLowerCase();
       return !flt.query.trim() || hay.indexOf(flt.query.trim().toLowerCase()) >= 0;
     });
-    // 같은 견적을 여러 번 발행했으면 합계에는 최신 발행본만 넣는다.
-    var latestV = {}; rows.forEach(function (x) { var k = x.partnerId + '/' + x.docId; latestV[k] = Math.max(latestV[k] || 0, x.issue.v || 0); });
-    var sum = rows.reduce(function (a, x) { return a + ((x.issue.v || 0) === latestV[x.partnerId + '/' + x.docId] ? (x.total || 0) : 0); }, 0);
+    // 같은 견적을 여러 번 발행했으면 합계에는 최신 발행본만 넣는다. 타임리 명의 발행본이 있으면 예전 방식 발행본보다 그쪽을 센다.
+    function rank(x) { return (x.kind === 'approved' ? 100000 : 0) + (x.issue.v || 0); }
+    var latestV = {}; rows.forEach(function (x) { var k = x.partnerId + '/' + x.docId; latestV[k] = Math.max(latestV[k] || 0, rank(x)); });
+    var sum = rows.reduce(function (a, x) { return a + (rank(x) === latestV[x.partnerId + '/' + x.docId] ? (x.total || 0) : 0); }, 0);
+    var tabs = ['승인 대기', '발행본'], counts = { '승인 대기': c.pendingQuotes.length, '발행본': c.issuedQuotes.length };
     return h(F, null,
-      PageHead('발행 견적서', '파트너와 타임리 직원이 고객사에 발행한 견적서를 모두 볼 수 있어요. 보기 전용이고, 작성 중인 초안은 나오지 않아요.'),
+      PageHead('견적서 승인·발행', '파트너가 발행을 요청한 견적을 확인해 승인하면 타임리 명의로 발행돼요. 발행본 탭에서는 승인한 발행본과 타임리 직원이 발행한 견적서를 모두 봐요. 작성 중인 초안은 나오지 않아요.'),
+      done ? h(Notice, { kind: 'ok' }, done) : null,
+      h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: tabs.map(function (t) { return t + ' ' + counts[t]; }), value: tab + ' ' + counts[tab], onChange: function (t) { setTab(t.replace(/ \d+$/, '')); } })),
+      tab === '승인 대기' ? h('div', { style: { width: '100%' } }, h(DataTable, { cols: ['요청일', '파트너', '고객명', '견적번호', '유형', '금액 (VAT 포함)', '본사 승인 항목', '처리'],
+        empty: '승인을 기다리는 견적이 없어요.',
+        rows: c.pendingQuotes.map(function (x) {
+          var q = x.request.snapshot, pr = c.partnerById[x.partnerId];
+          return h('tr', { key: x.key }, h(T.TD, null, h('span', { className: 'num' }, shortDate(x.request.at))), h(T.TD, null, (pr || {}).company || '-', standingSuffix(pr)), h(T.TD, null, h('span', { className: 'body-md-bold' }, q.customer.name || '-')),
+            h(T.TD, null, h('span', { className: 'num' }, q.number)), h(T.TD, null, quoteTypeLabel(q.type, q)), h(T.TD, null, h('span', { className: 'num' }, quoteTotalText(q, quoteCalc(q).total))), h(T.TD, null, quoteAskText(q)),
+            h(T.TD, null, h(T.Button, { size: 'small', variant: 'primaryFilled', onClick: function () { setDone(null); setReview(x); } }, '검토')));
+        }) })) : h(F, null,
       h('div', { className: 'kpis', style: { width: '100%' } }, Kpi('발행 견적서', c.issuedQuotes.length + '건'), Kpi('조회 결과', rows.length + '건'), Kpi('조회 결과 금액 합계', wonFull(sum), '같은 견적은 최신 발행본만')),
       h('div', { className: 'qfilters', style: { width: '100%' } },
         h(T.TextInput, { id: 'aq-query', placeholder: '고객명, 견적번호, 발행자로 찾기', suffixIcon: 'Icon16pxIcSearch', wrapperClassName: 'w-full', value: flt.query, onChange: function (e) { set('query')(e.target.value); } }),
@@ -3008,16 +3032,87 @@ ol.lms-list { list-style: decimal; }
       h('div', { style: { width: '100%' } }, h(DataTable, { cols: ['발행일', '발행자', '고객명', '견적번호', '유형', '버전', '금액 (VAT 포함)', '조회'],
         empty: c.issuedQuotes.length ? '조건에 맞는 견적서가 없어요. 검색 조건을 바꿔 보세요.' : '아직 발행된 견적서가 없어요.',
         rows: rows.map(function (x) {
-          return h('tr', { key: x.key }, h(T.TD, null, h('span', { className: 'num' }, shortDate(x.issue.at))), h(T.TD, null, pname(x.partnerId)), h(T.TD, null, h('span', { className: 'body-md-bold' }, x.customerName || '-')),
+          return h('tr', { key: x.key }, h(T.TD, null, h('span', { className: 'num' }, shortDate(x.issue.at))), h(T.TD, null, pname(x.partnerId), x.kind === 'staff' ? null : h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, QKIND[x.kind])), h(T.TD, null, h('span', { className: 'body-md-bold' }, x.customerName || '-')),
             h(T.TD, null, h('span', { className: 'num' }, x.issue.number)), h(T.TD, null, quoteTypeLabel(x.type, x.issue.snapshot)), h(T.TD, null, 'v' + x.issue.v), h(T.TD, null, h('span', { className: 'num' }, quoteTotalText(x.issue.snapshot, x.total))),
             h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setMsg(null); setOpen(x); } }, '열기')));
-        }) })),
-      open ? h(T.Modal, { open: true, title: (open.customerName || '고객명 없음') + ' · ' + open.issue.number, subTitle: pname(open.partnerId) + ' · v' + open.issue.v + ' · ' + shortDate(open.issue.at) + ' 발행', size: 'xl', headerClose: true, onClose: function () { setOpen(null); } },
+        }) }))),
+      review ? h(QuoteReviewModal, { key: review.key, ctx: c, item: review, supplier: supDef.data || {}, onClose: function () { setReview(null); }, onDone: function (text) { setReview(null); setDone(text); } }) : null,
+      open ? h(T.Modal, { open: true, title: (open.customerName || '고객명 없음') + ' · ' + open.issue.number, subTitle: pname(open.partnerId) + ' · ' + QKIND[open.kind] + ' · v' + open.issue.v + ' · ' + shortDate(open.issue.at) + ' 발행', size: 'xl', headerClose: true, onClose: function () { setOpen(null); } },
         h('div', { className: 'stack', style: { maxHeight: '65vh', overflowY: 'auto', paddingRight: 4 } },
           msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
           h(QuotePaper, { q: open.issue.snapshot, issueNumber: open.issue.number })),
         h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: function () { setOpen(null); } }, '닫기'),
           h(T.Button, { variant: 'primaryFilled', onClick: async function () { var r = await saveQuoteFile(open.issue.snapshot, open.issue.number); if (r) setMsg(r); } }, '견적서 파일 저장'))) : null);
+  }
+
+  // 파트너가 요청한 견적을 검토한다. 승인하면 공급자 칸을 타임리로 바꾼 발행본을 partners/<파트너>/quoteReviews/<견적> 에 쌓는다.
+  function QuoteReviewModal(props) {
+    var c = props.ctx, it = props.item, req = it.request, q = req.snapshot, pr = c.partnerById[it.partnerId] || {};
+    var pst = standingOf(pr), frozenPartner = pst !== 'active';   // 정지·해지된 파트너의 견적은 발행하지 않는다
+    var auth = useAuth(), sup = props.supplier || {};
+    var actions = frozenPartner ? ['반려'] : ['발행 승인', '반려'];
+    var a = useState(actions[0]), act0 = a[0], setAct = a[1], act = actions.indexOf(act0) >= 0 ? act0 : actions[0];
+    var r = useState(''), reason = r[0], setReason = r[1];
+    var n = useState(''), note = n[0], setNote = n[1];
+    var e = useState(null), msg = e[0], setMsg = e[1];
+    var ask = useAsk(), opId = useOpId(), saved = React.useRef(null), lg = useLogRetry();
+    var calc = quoteCalc(q), askText = quoteAskText(q), company = pr.company || '-', customer = q.customer.name.trim();
+    var view = timelyQuote(q, sup, { name: (auth.user || {}).name, email: (auth.user || {}).email });
+    var prev = ((it.review || {}).issues || []).length;
+    function save() {
+      if (!reason.trim()) { setMsg('판단 근거를 적어 주세요.'); return; }
+      if (act === '반려' && !note.trim()) { setMsg('반려할 때는 파트너에게 보일 안내를 적어 주세요.'); return; }
+      setMsg(null); ask.show();
+    }
+    function doneText() { var mk = saved.current && saved.current.made; return mk ? company + '의 ' + customer + ' 견적서를 타임리 명의로 발행했어요. 발행 번호 ' + mk.number : company + '의 ' + customer + ' 견적 발행 요청을 반려했어요.'; }
+    async function doSave() {
+      var approve = act === '발행 승인', path = 'partners/' + it.partnerId + '/quoteReviews/' + it.docId, now = new Date().toISOString();
+      try {
+        if (!saved.current) {
+          if (approve) {
+            var prNow = await readOnce('partners/' + it.partnerId);
+            if (standingOf(prNow) !== 'active') throw stale('이 파트너는 지금 ' + STANDING[standingOf(prNow)][0] + ' 상태라 견적서를 발행할 수 없어요. 창을 닫고 다시 확인해 주세요.');
+          }
+          var qdoc = await readOnce('deals/' + it.partnerId + '/quotes/' + it.docId);
+          if (!qdoc || !qdoc.request || qdoc.request.at !== req.at) throw stale('파트너가 그 사이 요청을 철회했거나 다시 요청했어요. 창을 닫고 다시 확인해 주세요.');
+          var cur = await readOnce(path), was = cur || {};
+          if (was.decided && was.decided.requestAt === req.at) throw stale('다른 관리자가 이미 이 요청을 ' + (was.decided.status === '반려' ? '반려' : '승인') + '했어요. 창을 닫고 다시 확인해 주세요.');
+          var issues = (was.issues || []).slice(), made = null;
+          if (approve) { made = { number: quoteNumber(), at: now, v: issues.length + 1, total: calc.total, requestAt: req.at, by: platform.uid, snapshot: view }; issues.push(made); }
+          await patchDoc(path, { decided: { requestAt: req.at, status: approve ? '승인' : '반려', note: note.trim(), at: now, by: platform.uid }, issues: issues, customerName: customer, updatedAt: now }, cur);
+          saved.current = { made: made };
+        }
+        var mk = saved.current.made;
+        await lg.log({ opId: opId, type: mk ? 'quoteApprove' : 'quoteReject', partnerId: it.partnerId, quoteId: it.docId, target: company + ' · ' + customer, reason: reason.trim(),
+          result: mk ? '타임리 명의 발행 ' + mk.number + ' · ' + quoteTotalText(q, calc.total) + ' · 승인 항목: ' + askText : '반려 · 안내: ' + note.trim() });
+        props.onDone(doneText());
+      } catch (err) { setMsg(errText(err)); }
+    }
+    if (lg.stuck) return h(LogRetryModal, { lg: lg, title: customer + ' 견적서', onDone: function () { props.onDone(doneText()); } });
+    if (ask.open) return h(ConfirmModal, {
+      title: act === '발행 승인' ? '타임리 명의로 발행할까요?' : '발행 요청을 반려할까요?', subTitle: company + ' · ' + customer,
+      items: [['금액', quoteTotalText(q, calc.total)], ['본사 승인 항목', askText], ['파트너 안내', note.trim()], ['판단 근거', reason.trim()]],
+      note: act === '발행 승인' ? '발행본은 새 견적번호로 저장되고 고칠 수 없어요. 파트너 포털에 바로 보이고, 결정 기록에 남아요.' : '파트너 포털에 반려와 안내가 보이고, 결정 기록에 남아요. 파트너는 초안을 고쳐 다시 요청할 수 있어요.',
+      danger: act === '반려', confirmLabel: act === '반려' ? '반려하기' : '발행하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); }
+    });
+    var info = [['파트너', company + ' · ' + (pr.tier || 'Registered')], ['요청일', kstDateTime(req.at)], ['고객사', customer], ['유형', quoteTypeLabel(q.type, q)], ['금액', quoteTotalText(q, calc.total) + (calc.open && !calc.total ? '' : ' (VAT 포함)')],
+      ['이용기간', q.start + ' ~ ' + q.end], ['견적 유효일', q.validUntil], ['본사 승인 항목', askText], ['파트너가 전한 말', req.note], ['앞서 발행한 발행본', prev ? prev + '건' : '']];
+    return h(T.Modal, { open: true, title: customer + ' 견적서 검토', subTitle: company + ' · ' + q.number, size: 'xl', headerClose: true, onClose: props.onClose },
+      h('div', { className: 'stack', style: { maxHeight: '65vh', overflowY: 'auto', paddingRight: 4 } },
+        h('dl', { className: 'kv body-md-regular' }, info.filter(function (kv) { return kv[1]; }).map(function (kv) { return h(F, { key: kv[0] }, h('dt', null, kv[0]), h('dd', { style: { whiteSpace: 'pre-line' } }, kv[1])); })),
+        frozenPartner ? h(Notice, { kind: 'warn', title: STANDING[pst][0] + '된 파트너의 견적이에요' }, '이 파트너가 정상 상태로 돌아오기 전에는 견적서를 발행할 수 없어요. 반려는 할 수 있어요.') : null,
+        isYmd(q.validUntil) && q.validUntil < today() ? h(Notice, { kind: 'warn', title: '견적 유효일이 지났어요' }, '유효일(' + q.validUntil + ')이 지난 견적이에요. 반려하고 날짜를 고쳐 다시 요청하게 할 수 있어요.') : null,
+        frozenPartner || (sup.bizno && sup.address) ? null : h(Notice, { kind: 'warn', title: '공급자 기본값에 사업자등록번호와 주소가 없어요' }, '직원 화면의 직원 정보 탭에 공급자 기본값을 저장해 두면 발행본에 채워져요. 지금 승인하면 그 칸이 빈 채로 발행돼요.'),
+        h('div', { className: 'form-section' },
+          P('head-sm-bold', '처리'),
+          h(Radio, { options: actions, value: act, onValue: setAct }),
+          h(Field, { label: '판단 근거', required: true, help: '결정 기록에 남아요. 파트너에게는 보이지 않아요.' }, h(QArea, { id: 'qr-reason', value: reason, onValue: setReason })),
+          h(Field, { label: '파트너 안내', required: act === '반려', help: act === '반려' ? '무엇을 고쳐 다시 요청하면 되는지 적어 주세요. 파트너 포털에 보여요.' : '적으면 결정 기록에 함께 남아요.' }, h(QArea, { id: 'qr-note', value: note, onValue: setNote })),
+          msg ? h(Notice, { kind: 'danger' }, msg) : null),
+        P('body-sm-medium muted', act === '발행 승인' ? '승인하면 아래 모습으로 발행돼요. 견적번호는 발행할 때 새로 매겨요.' : '파트너가 요청한 견적이에요.'),
+        h(QuotePaper, { q: view })),
+      h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: props.onClose }, '닫기'),
+        h(T.Button, { variant: act === '반려' ? 'dangerFilled' : 'primaryFilled', onClick: save }, act === '반려' ? '반려하고 기록하기' : '승인하고 기록하기')));
   }
 
   function AdminCustomers(props) {
@@ -3296,6 +3391,54 @@ ol.lms-list { list-style: decimal; }
     });
   }
 
+  /* 파트너 견적의 발행 주체(2026-12-09 추천안): 파트너가 견적을 써서 발행을 요청하고, 본사가 승인하면 타임리 명의로 발행한다.
+     요청은 파트너 견적 문서의 request 에, 본사의 결정과 발행본은 partners/<파트너>/quoteReviews/<견적> 에 둔다(본사만 쓰는 자리라 파트너가 발행본을 고칠 수 없다).
+     직원이 만드는 견적은 전과 같이 본인이 바로 발행한다. 발행 방식이 바뀌기 전에 파트너가 저장한 발행본(issues[])은 "예전 발행본"으로 남긴다. */
+  var QSTATE = { draft: ['작성 중', 'gray'], requested: ['승인 대기', 'yellow'], rejected: ['반려', 'red'], issued: ['발행 완료', 'green'], legacy: ['예전 발행본', 'gray'] };
+  // staffOwner: 직원이면서 파트너인 계정. 본인 견적 문서의 발행본은 직원 화면에서 타임리 명의로 발행한 것이라 "예전 발행본"이 아니다.
+  function quoteState(d, r, staffOwner) {
+    var req = d.request, dec = r && r.decided, done = !!(req && dec && dec.requestAt === req.at);
+    if (req && !done) return 'requested';
+    if (done && dec.status === '반려') return 'rejected';
+    if (((r && r.issues) || []).length) return 'issued';
+    var own = d.issues || [];
+    if (!own.length) return 'draft';
+    return own.some(function (i) { return i.staff || staffOwner; }) ? 'issued' : 'legacy';
+  }
+  // 타임리 명의 견적서: 공급자 칸을 타임리 정보로 바꾸고, 견적을 쓴 파트너는 "영업 파트너" 줄에 남긴다. 로고는 견적 제품의 공식 로고를 쓴다.
+  function timelyQuote(q, sup, who) {
+    var n = JSON.parse(JSON.stringify(q)), st = q.settings || {};
+    sup = sup || {}; who = who || {};
+    n.partnerOf = { company: st.supplier || '', sender: q.sender || '', phone: st.phone || '', email: st.email || '' };
+    n.sender = who.name || '';
+    n.settings = Object.assign({}, st, { supplier: sup.company || STAFF_COMPANY, bizno: sup.bizno || '', address: sup.address || '', phone: sup.phone || '', email: who.email || '', logo: { kind: q.type === 'ai' ? 'timely' : 'router' } });
+    return n;
+  }
+  // 타임리 명의 발행본을 복사해 새 초안을 만들 때: 공급자 칸을 파트너 것으로 되돌린다.
+  function partnerDraftFrom(snapshot, base) {
+    var n = JSON.parse(JSON.stringify(snapshot)), po = n.partnerOf;
+    if (!po) return n;
+    var keep = n.settings || {};
+    n.sender = po.sender || base.sender;
+    n.settings = Object.assign({}, base.settings, { subject: keep.subject || '', basis: keep.basis || base.settings.basis, vat: keep.vat || base.settings.vat, round: keep.round || base.settings.round });
+    if (po.company) n.settings.supplier = po.company;
+    if (po.phone) n.settings.phone = po.phone;
+    if (po.email) n.settings.email = po.email;
+    delete n.partnerOf;
+    return n;
+  }
+  // 본사 승인 항목: 견적에 들어간 할인과 무상 조건
+  function quoteAskItems(q) {
+    var out = [], t = q.terms || {};
+    if (q.type === 'ai') { if ((num(q.ai && q.ai.discount) || 0) > 0) out.push('견적금액 할인 ' + wonFull(num(q.ai.discount))); }
+    else if (q.type === 'post') { var pi = postInfo(q); if (pi.rate) out.push('청구할인율 ' + plainNum(pi.rate) + '%'); }
+    else if (/^\d+$/.test(q.discount)) out.push((q.type === 'poc' ? '선납 공급가액 할인율 ' : '사용단가 할인율 ') + q.discount + '%');
+    else if (q.discount === '별도 협의') out.push('할인율 별도 협의');
+    if (q.type === 'poc' && (num(t.freeAmount) || 0) > 0) out.push('무상 이용금액 ' + wonFull(num(t.freeAmount)) + ' 상당');
+    return out;
+  }
+  function quoteAskText(q) { var a = quoteAskItems(q); return a.length ? a.join(', ') : '할인·무상 조건 없음'; }
+
   function hx(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dash(s) { var t = String(s == null ? '' : s).trim(); return t ? hx(t) : '—'; }
   // 견적서 본문 HTML. 미리보기와 저장 파일이 같은 내용을 쓴다. 발행본에는 검사 문구를 넣지 않는다.
@@ -3342,7 +3485,8 @@ ol.lms-list { list-style: decimal; }
     // 머리: 로고 | 제목 | 공급자(발신) 상자. 머리표에는 건명·견적번호·기간과 수신 정보만 둔다(한 장에 품목이 더 들어가도록 줄였다).
     return '<div class="qhead"><div class="qlogo">' + (logo ? '<img alt="" src="' + hx(logo) + '">' : '') + '</div><h1>견 적 서</h1>' +
       '<div class="qsup"><b>' + dash(s.supplier) + '</b><div>사업자등록번호 : ' + dash(s.bizno) + '</div><div>주소 : ' + dash(s.address) + '</div>' +
-      '<div>담당자 : ' + dash(q.sender) + ' · TEL : ' + dash(s.phone) + '</div><div>E-mail : ' + dash(s.email) + '</div></div></div>' +
+      '<div>담당자 : ' + dash(q.sender) + ' · TEL : ' + dash(s.phone) + '</div><div>E-mail : ' + dash(s.email) + '</div>' +
+      (q.partnerOf ? '<div>영업 파트너 : ' + (function (po) { var v = [po.company, po.sender, po.phone, po.email].map(function (x) { return String(x || '').trim(); }).filter(Boolean); return v.length ? v.map(hx).join(' · ') : '—'; })(q.partnerOf) + '</div>' : '') + '</div></div>' +
       '<table class="qinfo"><tbody>' +
       '<tr><th>건 명</th><td>' + hx(s.subject.trim() || QSUBJECT[q.type]) + '</td><th>견적번호</th><td>' + hx(issueNumber || q.number) + '</td></tr>' +
       '<tr><th>견적일</th><td>' + dash(q.quoteDate) + '</td><th>이용기간</th><td>' + dash(q.start) + ' ~ ' + dash(q.end) + '</td></tr>' +
@@ -3405,7 +3549,8 @@ ol.lms-list { list-style: decimal; }
     var e1 = useState({}), errs1 = e1[0], setErrs1 = e1[1];
     var ms = useState(null), msg = ms[0], setMsg = ms[1];
     var so = useState(false), settingsOpen = so[0], setSettingsOpen = so[1];
-    var draftAsk = useAsk(), issueAsk = useAsk();
+    var draftAsk = useAsk(), issueAsk = useAsk(), requestAsk = useAsk();
+    var rn = useState(''), reqNote = rn[0], setReqNote = rn[1];   // 파트너가 발행을 요청하며 본사에 전하는 말
     var calc = quoteCalc(q), errors = quoteErrors(q);
     function set(k) { return function (v) { var n = Object.assign({}, q); n[k] = v; setQ(n); }; }
     function setIn(group, k) { return function (v) { var n = Object.assign({}, q), g = Object.assign({}, q[group]); g[k] = v; n[group] = g; setQ(n); }; }
@@ -3440,21 +3585,29 @@ ol.lms-list { list-style: decimal; }
     var dirty = JSON.stringify(q) !== savedJson.current;
     useLeaveGuard(dirty);
     function tryExit() { if (dirty) setExitAsk(true); else props.onExit(); }
-    async function persist(issue) {
+    // mode: false 초안 저장 · 'issue' 직원이 바로 발행 · 'request' 파트너가 본사에 발행 요청
+    async function persist(mode) {
       var now = new Date().toISOString(), id = m.id || newId('q'), made = null;
       // 다른 창에서 먼저 발행한 발행본을 지우지 않게, 저장 직전 문서의 발행 목록을 기준으로 한다.
       var latest = m.id ? await readOnce('deals/' + props.uid + '/quotes/' + id) : null;
       var issues = (latest && latest.issues && latest.issues.length > m.issues.length ? latest.issues : m.issues).slice();
-      if (issue) { made = { number: quoteNumber(), at: now, v: issues.length + 1, total: calc.total, snapshot: JSON.parse(JSON.stringify(q)) }; issues.push(made); }
+      var request = (latest && latest.request) || null;
+      if (mode === 'request') {
+        // 승인을 기다리는 요청이 이미 있으면(다른 창에서 요청한 경우) 덮어쓰지 않는다.
+        if (request) { var rv = await readOnce('partners/' + props.uid + '/quoteReviews/' + id); if (!(rv && rv.decided && rv.decided.requestAt === request.at)) throw stale('이미 승인을 기다리는 요청이 있어요. 견적 내역에서 확인해 주세요.'); }
+        request = { at: now, total: calc.total, note: reqNote.trim(), snapshot: JSON.parse(JSON.stringify(q)) };
+      }
+      if (mode === 'issue') { made = { number: quoteNumber(), at: now, v: issues.length + 1, total: calc.total, staff: true, snapshot: JSON.parse(JSON.stringify(q)) }; issues.push(made); }
       var body = { quote: q, number: q.number, type: q.type, customerId: q.customerId || null, customerName: q.customer.name.trim(), total: calc.total,
-        status: issues.length ? 'issued' : 'draft', rev: Math.max(m.rev, (latest && latest.rev) || 0) + 1, issues: issues, createdAt: m.createdAt || now, updatedAt: now };
+        status: issues.length ? 'issued' : request ? 'requested' : 'draft', rev: Math.max(m.rev, (latest && latest.rev) || 0) + 1, issues: issues, createdAt: m.createdAt || now, updatedAt: now };
+      if (request) body.request = request;
       if (init.copiedFrom) body.copiedFrom = init.copiedFrom;
       await platform.db.doc('deals/' + props.uid + '/quotes/' + id).set(body);
       setM({ id: id, rev: body.rev, issues: issues, createdAt: body.createdAt }); savedJson.current = JSON.stringify(q); leaveGuard.dirty = false;
       return { id: id, body: body, issue: made };
     }
     function askDraft() { if (!q.customer.name.trim()) { setMsg({ kind: 'danger', text: '고객명을 입력해 주세요.' }); return; } setMsg(null); draftAsk.show(); }
-    function askIssue() { if (errors.length) { setMsg({ kind: 'danger', text: '입력을 확인해 주세요: ' + errors[0] }); return; } setMsg(null); issueAsk.show(); }
+    function askIssue() { if (errors.length) { setMsg({ kind: 'danger', text: '입력을 확인해 주세요: ' + errors[0] }); return; } setMsg(null); if (props.staff) issueAsk.show(); else requestAsk.show(); }
     async function onFile() { if (errors.length) { setMsg({ kind: 'danger', text: '입력을 확인해 주세요: ' + errors[0] }); return; } var r = await saveQuoteFile(q); if (r) setMsg(r); }
 
     function fld(label, node, o) { o = o || {}; return h(Field, { key: o.key || label, label: label, required: o.required, error: !!o.error, help: o.error || o.help, full: o.full }, node); }
@@ -3547,12 +3700,14 @@ ol.lms-list { list-style: decimal; }
               termsFor(q.type).map(termField)))));
     } else {
       body = h(F, null,
-        h('div', { className: 'stack-s' }, P('head-sm-bold', '견적서를 확인해 주세요'), P('body-md-regular muted', '내용을 확인한 뒤 초안으로 저장하거나 발행본으로 저장하세요.')),
+        h('div', { className: 'stack-s' }, P('head-sm-bold', '견적서를 확인해 주세요'), P('body-md-regular muted', props.staff ? '내용을 확인한 뒤 초안으로 저장하거나 발행본으로 저장하세요.' : '내용을 확인한 뒤 초안으로 저장하거나 타임리에 발행을 요청하세요.')),
         h('div', { className: 'box tight stack-s' }, P('body-md-bold', (q.customer.name.trim() || '고객명') + ' · ' + QTYPES[q.type]), P('body-md-regular muted num', q.start + ' ~ ' + q.end),
           post ? P('body-md-bold', '청구할인율 ' + billRateLabel(q) + ' · ' + (pinfo.estimate ? '월 예상 청구액 ' + wonFull(pinfo.monthlyBill) + ' (VAT 별도)' : '실사용 청구 (달러 집계 · 원화 청구)')) : null,
           h('div', { className: 'row' }, h(T.Button, { type: 'button', size: 'small', variant: 'grayScaleOutline', onClick: function () { setStep(1); } }, '기본 정보 수정'), h(T.Button, { type: 'button', size: 'small', variant: 'grayScaleOutline', onClick: function () { setStep(2); } }, '추가 옵션 수정'))),
         errors.length ? h(Notice, { kind: 'warn', title: '입력 확인 필요' }, h('ul', { className: 'tier-list' }, errors.map(function (x) { return h('li', { key: x }, x); }))) : null,
-        m.issues.length ? P('body-sm-regular muted', '발행본 ' + m.issues.length + '건 · 최근 ' + m.issues[m.issues.length - 1].number) : null);
+        props.staff ? null : h(Notice, { title: '타임리 명의로 발행해요' }, '발행을 요청하면 본사가 확인해 승인하고, 승인되면 견적 내역에 타임리 명의 발행본이 생겨요. 본사 승인 항목: ' + quoteAskText(q) + '.'),
+        props.staff ? null : fld('본사에 전할 말 (선택)', h(QArea, { id: 'q-req-note', value: reqNote, onValue: setReqNote }), { help: '할인이나 무상 조건을 넣은 이유처럼 본사가 판단할 때 알아야 할 내용을 적어 주세요.' }),
+        props.staff && m.issues.length ? P('body-sm-regular muted', '발행본 ' + m.issues.length + '건 · 최근 ' + m.issues[m.issues.length - 1].number) : null);
     }
     var steps = ['기본 정보', '추가 옵션', '견적 확인'];
     var totalLabel = post ? (calc.open ? '청구 금액' : '예상 청구 총액') : '총 견적금액';
@@ -3564,7 +3719,11 @@ ol.lms-list { list-style: decimal; }
         onConfirm: function () { draftAsk.run(async function () { try { var r = await persist(false); setMsg({ kind: 'ok', text: '초안을 저장했어요. 수정 버전 ' + r.body.rev }); } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); } }); } }) : null,
       issueAsk.open ? h(ConfirmModal, { title: '발행본으로 저장할까요?', subTitle: q.customer.name.trim() + ' · ' + QTYPES[q.type], items: postItems.concat([[totalLabel, totalText], ['이용기간', q.start + ' ~ ' + q.end], ['견적 유효일', q.validUntil]]),
         note: '발행본은 새 견적번호로 저장되고 고칠 수 없어요. 고객사에 보내는 일은 따로 하셔야 해요.', confirmLabel: '발행본 저장', busy: issueAsk.busy, onCancel: issueAsk.hide,
-        onConfirm: function () { issueAsk.run(async function () { try { var r = await persist(true); props.onIssued(Object.assign({ id: r.id }, r.body), r.issue); } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); } }); } }) : null,
+        onConfirm: function () { issueAsk.run(async function () { try { var r = await persist('issue'); props.onIssued(Object.assign({ id: r.id }, r.body), r.issue); } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); } }); } }) : null,
+      requestAsk.open ? h(ConfirmModal, { title: '타임리에 발행을 요청할까요?', subTitle: q.customer.name.trim() + ' · ' + QTYPES[q.type],
+        items: postItems.concat([[totalLabel, totalText], ['이용기간', q.start + ' ~ ' + q.end], ['견적 유효일', q.validUntil], ['본사 승인 항목', quoteAskText(q)], ['본사에 전할 말', reqNote.trim()]]),
+        note: '본사가 승인하면 타임리 명의 발행본이 생겨요. 승인을 기다리는 동안에는 초안을 고칠 수 없고, 고치려면 요청을 철회해야 해요.', confirmLabel: '발행 요청', busy: requestAsk.busy, onCancel: requestAsk.hide,
+        onConfirm: function () { requestAsk.run(async function () { try { var r = await persist('request'); props.onRequested(Object.assign({ id: r.id }, r.body)); } catch (err) { setMsg({ kind: 'danger', text: errText(err) }); } }); } }) : null,
       settingsOpen ? h(QuoteSettings, { uid: props.uid, tier: props.tier, staff: props.staff, q: q, onChange: function (sv) { set('settings')(sv); }, onClose: function () { setSettingsOpen(false); } }) : null,
       h('div', { className: 'between' },
         h('div', { className: 'stack-s', style: { gap: 2 } }, P('head-md-bold title', '견적서 작성'), P('body-md-regular muted num', q.number + (m.rev ? ' · 수정 버전 ' + m.rev : ' · 저장 전'))),
@@ -3575,7 +3734,7 @@ ol.lms-list { list-style: decimal; }
         h('div', { className: 'stack', style: { minWidth: 0 } },
           h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: steps.map(function (x, i) { return (i + 1) + ' ' + x; }), value: step + ' ' + steps[step - 1], onChange: function (t) { goStep(Number(t[0])); } })),
           h('div', { className: 'box stack' }, body),
-          P('body-sm-regular muted', '자동 저장하지 않아요. 초안 저장 또는 발행본 저장을 눌러야 보관돼요.'),
+          P('body-sm-regular muted', props.staff ? '자동 저장하지 않아요. 초안 저장 또는 발행본 저장을 눌러야 보관돼요.' : '자동 저장하지 않아요. 초안 저장 또는 발행 요청을 눌러야 보관돼요.'),
           msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
           h('div', { className: 'box tight stack' },
             post ? h('div', { className: 'between' }, P('body-md-medium muted', '청구할인율'), h('p', { className: 'body-lg-bold num', id: 'q-billrate' }, billRateLabel(q))) : null,
@@ -3585,9 +3744,10 @@ ol.lms-list { list-style: decimal; }
               step === 1 ? h(T.Button, { type: 'button', variant: 'primaryFilled', onClick: function () { goStep(2); } }, '다음 · 추가 옵션') : null,
               step === 2 ? h(T.Button, { type: 'button', variant: 'primaryFilled', onClick: function () { goStep(3); } }, '다음 · 견적 확인') : null,
               step === 3 ? h(T.Button, { type: 'button', variant: 'grayScaleOutline', onClick: askDraft }, '초안 저장') : null,
-              step === 3 ? h(T.Button, { type: 'button', variant: 'primaryFilled', onClick: askIssue }, '발행본 저장') : null,
-              step === 3 ? h(T.Button, { type: 'button', variant: 'grayScaleOutline', onClick: onFile }, '견적서 파일 저장') : null))),
-        h('div', { className: 'stack-s', style: { minWidth: 0 } }, P('body-sm-medium muted', '견적서 미리보기 · A4'), h(QuotePaper, { q: q }))));
+              step === 3 ? h(T.Button, { type: 'button', variant: 'primaryFilled', onClick: askIssue }, props.staff ? '발행본 저장' : '발행 요청') : null,
+              step === 3 && props.staff ? h(T.Button, { type: 'button', variant: 'grayScaleOutline', onClick: onFile }, '견적서 파일 저장') : null))),
+        // 파트너 견적은 타임리 명의로 발행한다. 미리보기도 그 모습으로 보여 주고, 공급자 칸은 본사가 승인할 때 채운다.
+        h('div', { className: 'stack-s', style: { minWidth: 0 } }, P('body-sm-medium muted', props.staff ? '견적서 미리보기 · A4' : '견적서 미리보기 · A4 · 타임리 명의 (공급자 칸은 본사가 승인할 때 채워요)'), h(QuotePaper, { q: props.staff ? q : timelyQuote(q) }))));
   }
 
   function QuoteSettings(props) {
@@ -3615,6 +3775,8 @@ ol.lms-list { list-style: decimal; }
           h('div', { className: 'form-grid' },
             fld('VAT 기준', h(QSel, { id: 'qs-vat', label: 'VAT 기준', options: VAT_MODES, value: sv.vat, onValue: set('vat') }), 'VAT 기준을 바꾸어도 입력 단가는 그대로 유지됩니다.'),
             fld('절사 단위', h(QSel, { id: 'qs-round', label: '절사 단위', options: ['1', '10', '100', '1000', '10000'], value: sv.round, onValue: set('round') })))) : null,
+        props.staff ? null : h(Notice, { title: '공급자는 타임리예요' }, '사업자등록번호, 주소, 로고는 본사가 승인할 때 채워요. 아래 영업 파트너 정보는 견적서의 "영업 파트너" 줄에 들어가요.'),
+        props.staff ? h(F, null,
         P('head-sm-bold', '견적서 로고'),
         h(Radio, { options: Object.keys(LOGO_KINDS).map(function (k) { return LOGO_KINDS[k]; }), value: LOGO_KINDS[logo.kind] || '없음', onValue: setLogoKind }),
         logo.kind === 'custom' ? h('div', { className: 'stack-s' },
@@ -3622,14 +3784,14 @@ ol.lms-list { list-style: decimal; }
           P('body-sm-regular muted', 'PNG, JPG, WEBP · 견적서 왼쪽 위에 최대 높이 48px로 들어가요. 올린 이미지는 작게 줄여 저장해요.')) : null,
         quoteLogoSrc(logo) ? h('div', { className: 'qlogo-preview' }, h('img', { src: quoteLogoSrc(logo), alt: '견적서 로고 미리보기' })) : null,
         h('div', null, h(T.Button, { type: 'button', size: 'small', variant: 'grayScaleOutline', onClick: saveDefaultLogo }, '기본 로고로 저장')),
-        logoMsg ? h(Notice, { kind: logoMsg.kind }, logoMsg.text) : null,
-        P('head-sm-bold', '공급자 · 공통 문서'),
+        logoMsg ? h(Notice, { kind: logoMsg.kind }, logoMsg.text) : null) : null,
+        P('head-sm-bold', props.staff ? '공급자 · 공통 문서' : '영업 파트너 · 공통 문서'),
         h('div', { className: 'form-grid' },
-          fld('공급자명', h(Input, { id: 'qs-supplier', value: sv.supplier, onValue: set('supplier'), maxLength: 2000 })),
-          fld('사업자등록번호', h(Input, { id: 'qs-bizno', value: sv.bizno, onValue: set('bizno'), maxLength: 40 })),
-          h('div', { className: 'full' }, fld('공급자 주소', h(Input, { id: 'qs-address', value: sv.address, onValue: set('address'), maxLength: 2000 }))),
-          fld('공급자 전화', h(Input, { id: 'qs-phone', value: sv.phone, onValue: set('phone'), maxLength: 40 })),
-          fld('발신 이메일', h(Input, { id: 'qs-email', type: 'email', value: sv.email, onValue: set('email') })),
+          fld(props.staff ? '공급자명' : '영업 파트너 회사명', h(Input, { id: 'qs-supplier', value: sv.supplier, onValue: set('supplier'), maxLength: 2000 })),
+          props.staff ? fld('사업자등록번호', h(Input, { id: 'qs-bizno', value: sv.bizno, onValue: set('bizno'), maxLength: 40 })) : null,
+          props.staff ? h('div', { className: 'full' }, fld('공급자 주소', h(Input, { id: 'qs-address', value: sv.address, onValue: set('address'), maxLength: 2000 }))) : null,
+          fld(props.staff ? '공급자 전화' : '영업 파트너 전화', h(Input, { id: 'qs-phone', value: sv.phone, onValue: set('phone'), maxLength: 40 })),
+          fld(props.staff ? '발신 이메일' : '영업 파트너 이메일', h(Input, { id: 'qs-email', type: 'email', value: sv.email, onValue: set('email') })),
           h('div', { className: 'full' }, fld('건명', h(Input, { id: 'qs-subject', value: sv.subject, onValue: set('subject'), placeholder: QSUBJECT[q.type], maxLength: 2000 }), '비워 두면 "' + QSUBJECT[q.type] + '"을 써요.')))),
       h('div', { slot: 'buttons' }, h(T.Button, { variant: 'primaryFilled', onClick: props.onClose }, '완료')));
   }
@@ -3639,63 +3801,100 @@ ol.lms-list { list-style: decimal; }
     var ms = useState(props.fresh ? { kind: 'ok', text: '발행본을 저장했어요. 파일 저장과 고객사 발송은 따로 하셔야 해요.' } : null), msg = ms[0], setMsg = ms[1];
     return h('div', { className: 'wrap section stack', style: { gap: 20, maxWidth: 920 } },
       h('div', { className: 'between' },
-        h('div', { className: 'stack-s', style: { gap: 2 } }, P('head-md-bold title', '저장된 발행본'), P('body-md-regular muted num', issue.number + ' · v' + issue.v + ' · ' + shortDate(issue.at) + ' 발행')),
+        h('div', { className: 'stack-s', style: { gap: 2 } }, P('head-md-bold title', issue.timely ? '타임리 명의 발행본' : issue.legacy ? '예전 발행본 (파트너 명의)' : '저장된 발행본'), P('body-md-regular muted num', issue.number + ' · v' + issue.v + ' · ' + shortDate(issue.at) + (issue.timely ? ' 승인·발행' : ' 발행'))),
         h('div', { className: 'row' },
           h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: props.onExit }, '견적 내역으로'),
           props.onCopy ? h(T.Button, { type: 'button', variant: 'grayScaleOutline', size: 'small', onClick: function () { props.onCopy(doc, issue); } }, '복사하여 새 견적') : null,
           h(T.Button, { type: 'button', variant: 'primaryFilled', size: 'small', onClick: async function () { var r = await saveQuoteFile(issue.snapshot, issue.number); if (r) setMsg(r); } }, '견적서 파일 저장'))),
+      issue.legacy ? h(Notice, { kind: 'warn', title: '발행 방식이 바뀌기 전에 저장한 발행본이에요' }, '지금은 타임리가 승인한 타임리 명의 발행본만 고객사에 보내요. 이 내용으로 다시 보내려면 "복사하여 새 견적"으로 초안을 만들어 발행을 요청해 주세요.') : null,
+      issue.timely ? h(Notice, { kind: 'ok', title: '타임리가 승인한 발행본이에요' }, '고객사에 보낼 수 있어요. 파일 저장과 고객사 발송은 따로 하셔야 해요.') : null,
       msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
       h(QuotePaper, { q: issue.snapshot, issueNumber: issue.number }));
   }
 
+  // 견적 내역. 파트너(props.staff 없음)는 작성 → 발행 요청 → 본사 승인 순서로 보고, 직원은 전과 같이 바로 발행한 발행본을 본다.
   function PortalQuotes(props) {
+    var staff = !!props.staff;
     var f = useState({ query: props.initialQuery || '', type: '', status: '' }), flt = f[0], setFlt = f[1];
     var o = useState(null), open = o[0], setOpen = o[1];
-    var del = useAsk(), de = useState(null), delErr = de[0], setDelErr = de[1];
+    var del = useAsk(), wd = useAsk(), de = useState(null), delErr = de[0], setDelErr = de[1];
     useEffect(function () { if (props.initialQuery != null) setFlt({ query: props.initialQuery, type: '', status: '' }); }, [props.initialQuery]);
     function set(k) { return function (v) { var n = Object.assign({}, flt); n[k] = v; setFlt(n); }; }
+    function stateOf(d) { return staff ? (d.status === 'issued' ? 'issued' : 'draft') : d.state || 'draft'; }
+    function stateLabel(k) { return staff ? (k === 'issued' ? ['발행본 저장', 'green'] : ['작성 중', 'gray']) : QSTATE[k]; }
+    // 파트너: 본사가 승인한 타임리 명의 발행본(timely)과, 발행 방식이 바뀌기 전에 직접 저장한 발행본(legacy)을 함께 본다.
+    function ownIssues(d) { return (d.issues || []).map(function (i) { return Object.assign({}, i, { legacy: !staff && !i.staff && !props.staffOwner }); }); }
+    function legacyIssues(d) { return ownIssues(d).filter(function (i) { return i.legacy; }); }
+    // 파트너 화면의 "타임리 명의 발행본": 본사가 승인한 것과, 직원 계정이 직원 화면에서 바로 발행한 것
+    function timelyIssues(d) { return ownIssues(d).filter(function (i) { return !i.legacy; }).concat(hqIssues(d)).sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); }); }
+    function hqIssues(d) { return staff ? [] : (((d.review || {}).issues) || []).map(function (i) { return Object.assign({}, i, { timely: true }); }); }
+    function issuesOf(d) { return ownIssues(d).concat(hqIssues(d)); }
     var rows = props.quotes.filter(function (d) {
       if (flt.type && d.type !== flt.type) return false;
-      if (flt.status && d.status !== flt.status) return false;
-      var hay = (d.customerName + ' ' + d.number + ' ' + (d.issues || []).map(function (i) { return i.number; }).join(' ')).toLowerCase();
+      if (flt.status && stateOf(d) !== flt.status) return false;
+      var hay = (d.customerName + ' ' + d.number + ' ' + issuesOf(d).map(function (i) { return i.number; }).join(' ')).toLowerCase();
       return !flt.query.trim() || hay.indexOf(flt.query.trim().toLowerCase()) >= 0;
     });
     var cur = open ? props.quotes.filter(function (d) { return d.id === open; })[0] : null;
+    var curState = cur ? stateOf(cur) : null, curDec = cur && cur.review && cur.review.decided;
+    function issueRow(d, i) {
+      return h('div', { key: i.number, className: 'between body-md-regular' }, h('span', { className: 'num' }, i.number + ' · ' + shortDate(i.at) + ' · v' + i.v),
+        h('div', { className: 'row' }, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setOpen(null); props.onView(d, i); } }, '발행본 조회'),
+          props.readOnly ? null : h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setOpen(null); props.onCopy(d, i); } }, '복사하여 새 견적')));
+    }
+    async function withdraw() {
+      try {
+        var path = 'deals/' + props.uid + '/quotes/' + cur.id, now = await readOnce(path), rv = await readOnce('partners/' + props.uid + '/quoteReviews/' + cur.id);
+        if (!now || !now.request || !cur.request || now.request.at !== cur.request.at || (rv && rv.decided && rv.decided.requestAt === now.request.at)) throw stale('본사가 이미 이 요청을 처리했거나 요청이 바뀌었어요. 창을 닫고 다시 확인해 주세요.');
+        await platform.db.doc(path).update({ request: null, status: (now.issues || []).length ? 'issued' : 'draft', updatedAt: new Date().toISOString() });
+        setOpen(null);
+      } catch (err) { setDelErr(errText(err)); }
+    }
     return h(F, null,
-      props.notice || h(Notice, { kind: 'warn', title: '견적서 발행 방식은 아직 정해지지 않았어요' }, '고객 계약과 가격은 타임리가 정해요. 견적서를 타임리 명의로 발행할지, 파트너가 작성하고 타임리가 승인할지 정해지기 전이라 이 화면은 파트너가 공급자로 발행하던 이전 방식 그대로예요.'),
-      h('div', { className: 'between' }, P('body-md-regular muted', '고객사에 줄 견적서를 만들고 발행본을 보관해요. 파일 저장은 고객사 발송을 뜻하지 않아요.'),
+      props.notice || h(Notice, { title: '견적서는 타임리 명의로 발행해요' }, '고객 계약과 가격은 타임리가 정해요. 견적을 작성해 발행을 요청하면 본사가 확인해 승인하고, 승인된 발행본만 고객사에 보낼 수 있어요. 할인과 무상 조건은 본사 승인 항목이에요. 이 방식은 추천안이고 아직 확정 전이에요.'),
+      props.flash ? h(Notice, { kind: 'ok' }, props.flash) : null,
+      h('div', { className: 'between' }, P('body-md-regular muted', staff ? '고객사에 줄 견적서를 만들고 발행본을 보관해요. 파일 저장은 고객사 발송을 뜻하지 않아요.' : '고객사에 줄 견적서를 작성해 발행을 요청하고, 승인된 발행본을 보관해요. 파일 저장은 고객사 발송을 뜻하지 않아요.'),
         props.readOnly ? null : h(T.Button, { variant: 'primaryFilled', size: 'small', prefixIcon: 'Icon16pxIcPlusWhite', onClick: function () { props.onNew(null); } }, '새 견적')),
       h('div', { className: 'qfilters' },
         h(T.TextInput, { id: 'ql-query', placeholder: '고객명 또는 견적번호', suffixIcon: 'Icon16pxIcSearch', wrapperClassName: 'w-full', value: flt.query, onChange: function (e) { set('query')(e.target.value); } }),
         h(QSel, { id: 'ql-type', label: '유형', options: Object.assign({ '': '전체 유형' }, QTYPES), value: flt.type, onValue: set('type') }),
-        h(QSel, { id: 'ql-status', label: '상태', options: { '': '전체 상태', draft: '작성 중', issued: '발행본 저장' }, value: flt.status, onValue: set('status') })),
+        h(QSel, { id: 'ql-status', label: '상태', options: staff ? { '': '전체 상태', draft: '작성 중', issued: '발행본 저장' } : { '': '전체 상태', draft: '작성 중', requested: '승인 대기', rejected: '반려', issued: '발행 완료', legacy: '예전 발행본' }, value: flt.status, onValue: set('status') })),
       h(DataTable, { cols: ['고객명', '견적번호', '유형', '상태', '작성일', '수정일', '금액', '조회'],
         empty: props.quotes.length ? '조건에 맞는 견적이 없어요. 검색 조건을 바꿔 보세요.' : '저장된 견적이 없어요. 새 견적을 작성해 보세요.',
         rows: rows.map(function (d) {
           // 발행본이 있으면 금액은 마지막 발행본 것을 보여 주고, 그 뒤에 초안을 고쳤으면 따로 알린다.
-          var last = (d.issues || []).slice(-1)[0], edited = !!last && JSON.stringify(d.quote) !== JSON.stringify(last.snapshot);
+          // 파트너 견적은 타임리 명의로 바뀐 발행본과 초안을 그대로 견줄 수 없어, 마지막으로 요청한 내용과 견준다.
+          var last = issuesOf(d).slice(-1)[0], st = stateOf(d), lab = stateLabel(st);
+          var base = !staff && d.request ? d.request.snapshot : last && !last.timely ? last.snapshot : null, edited = !!base && JSON.stringify(d.quote) !== JSON.stringify(base);
+          var shownText = last ? quoteTotalText(last.snapshot, last.total) : quoteTotalText(d.quote, d.total);
           return h('tr', { key: d.id }, h(T.TD, null, h('span', { className: 'body-md-bold' }, d.customerName || '-')), h(T.TD, null, h('span', { className: 'num' }, d.number)), h(T.TD, null, quoteTypeLabel(d.type, d.quote)),
-            h(T.TD, null, h(T.Badge, { theme: d.status === 'issued' ? 'green' : 'gray' }, d.status === 'issued' ? '발행본 저장' : '작성 중'), edited ? h('span', { className: 'body-sm-regular muted' }, ' · 초안 수정 중') : null),
+            h(T.TD, null, h(T.Badge, { theme: lab[1] }, lab[0]), edited ? h('span', { className: 'body-sm-regular muted' }, ' · 초안 수정 중') : null),
             h(T.TD, null, h('span', { className: 'num' }, shortDate(d.createdAt))), h(T.TD, null, h('span', { className: 'num' }, shortDate(d.updatedAt))),
-            h(T.TD, null, h('span', { className: 'num' }, last ? quoteTotalText(last.snapshot, last.total) : quoteTotalText(d.quote, d.total)),
-              edited && quoteTotalText(d.quote, d.total) !== quoteTotalText(last.snapshot, last.total) ? h('div', { className: 'body-sm-regular muted num' }, '초안 ' + quoteTotalText(d.quote, d.total)) : null),
+            h(T.TD, null, h('span', { className: 'num' }, shownText),
+              edited && quoteTotalText(d.quote, d.total) !== shownText ? h('div', { className: 'body-sm-regular muted num' }, '초안 ' + quoteTotalText(d.quote, d.total)) : null),
             h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setDelErr(null); setOpen(d.id); } }, '열기')));
         }) }),
       cur && del.open ? h(ConfirmModal, { title: '이 초안을 삭제할까요?', subTitle: (cur.customerName || '고객명 없음') + ' · ' + cur.number, note: '삭제하면 되돌릴 수 없어요. 발행본이 없는 초안만 지울 수 있어요.', danger: true, confirmLabel: '삭제하기',
         busy: del.busy, onCancel: del.hide, onConfirm: function () { del.run(async function () {
           try { await platform.db.doc('deals/' + props.uid + '/quotes/' + cur.id).delete(); setOpen(null); } catch (err) { setDelErr(errText(err)); } }); } }) :
+      cur && wd.open ? h(ConfirmModal, { title: '발행 요청을 철회할까요?', subTitle: (cur.customerName || '고객명 없음') + ' · ' + cur.number, note: '철회하면 초안으로 돌아가요. 고친 뒤 다시 요청할 수 있어요.', confirmLabel: '철회하기',
+        busy: wd.busy, onCancel: wd.hide, onConfirm: function () { wd.run(withdraw); } }) :
       cur ? h(T.Modal, { open: true, title: (cur.customerName || '고객명 없음') + ' · ' + cur.number, subTitle: '수정 버전 ' + cur.rev + ' / ' + kstDateTime(cur.updatedAt), size: 'md', headerClose: true, onClose: function () { setOpen(null); } },
         h('div', { className: 'stack' },
-          props.readOnly ? null : h('div', { className: 'row' }, h(T.Button, { variant: 'primaryFilled', size: 'small', onClick: function () { setOpen(null); props.onEdit(cur); } }, '초안 열기'),
-            props.uid && !(cur.issues || []).length ? h(T.Button, { variant: 'grayScaleOutline', size: 'small', onClick: function () { setDelErr(null); del.show(); } }, '초안 삭제') : null),
+          curState === 'requested' ? h(Notice, { kind: 'warn', title: '본사 승인을 기다리고 있어요' }, shortDate(cur.request.at) + ' 요청 · ' + quoteTotalText(cur.request.snapshot, cur.request.total) + ' · 본사 승인 항목: ' + quoteAskText(cur.request.snapshot) + (cur.request.note ? ' · 전한 말: ' + cur.request.note : '') + '. 내용을 고치려면 요청을 철회해 주세요.') : null,
+          curState === 'rejected' ? h(Notice, { kind: 'danger', title: '본사가 발행 요청을 반려했어요' }, shortDate(curDec.at) + (curDec.note ? ' · ' + curDec.note : '') + ' 초안을 고쳐 다시 요청할 수 있어요.') : null,
+          props.readOnly ? null : h('div', { className: 'row' },
+            curState === 'requested' ? h(T.Button, { variant: 'grayScaleOutline', size: 'small', onClick: function () { setDelErr(null); wd.show(); } }, '요청 철회')
+              : h(T.Button, { variant: 'primaryFilled', size: 'small', onClick: function () { setOpen(null); props.onEdit(cur); } }, '초안 열기'),
+            props.uid && curState === 'draft' && !issuesOf(cur).length ? h(T.Button, { variant: 'grayScaleOutline', size: 'small', onClick: function () { setDelErr(null); del.show(); } }, '초안 삭제') : null),
           delErr ? h(Notice, { kind: 'danger' }, delErr) : null,
           cur.copiedFrom ? P('body-sm-regular muted num', '원본 발행본 ' + cur.copiedFrom) : null,
-          P('body-md-bold', '발행본'),
-          (cur.issues || []).length ? (cur.issues || []).slice().reverse().map(function (i) {
-            return h('div', { key: i.number, className: 'between body-md-regular' }, h('span', { className: 'num' }, i.number + ' · ' + shortDate(i.at) + ' · v' + i.v),
-              h('div', { className: 'row' }, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setOpen(null); props.onView(cur, i); } }, '발행본 조회'),
-                props.readOnly ? null : h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setOpen(null); props.onCopy(cur, i); } }, '복사하여 새 견적')));
-          }) : P('body-md-regular muted', '아직 발행본이 없어요.')),
+          P('body-md-bold', staff ? '발행본' : '타임리 명의 발행본'),
+          timelyIssues(cur).length ? timelyIssues(cur).slice().reverse().map(function (i) { return issueRow(cur, i); })
+            : P('body-md-regular muted', staff ? '아직 발행본이 없어요.' : '아직 발행본이 없어요. 발행을 요청하면 본사가 승인한 뒤에 생겨요.'),
+          legacyIssues(cur).length ? h(F, null, P('body-md-bold', '예전 발행본 (파트너 명의)'),
+            P('body-sm-regular muted', '발행 방식이 바뀌기 전에 저장한 발행본이에요.'),
+            legacyIssues(cur).slice().reverse().map(function (i) { return issueRow(cur, i); })) : null),
         h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: function () { setOpen(null); } }, '닫기'))) : null);
   }
 
@@ -3707,7 +3906,7 @@ ol.lms-list { list-style: decimal; }
     { key: 'staff', label: '직원', icon: 'Icon16pxIcCustomer' },
     { key: 'teams', label: '팀 관리', icon: 'Icon16pxIcLayout' },
     { key: 'customers', label: '고객사 진행', icon: 'Icon16pxIcSidebarSpace' },
-    { key: 'quotes', label: '발행 견적서', icon: 'Icon16pxIcDocument' },
+    { key: 'quotes', label: '견적서 승인·발행', icon: 'Icon16pxIcDocument' },
     { key: 'deals', label: '딜 검토', icon: 'Icon16pxIcSidebarFolder', activeIcon: 'Icon16pxIcSidebarFolderColor' },
     { key: 'rebates', label: '리베이트 결정', icon: 'Icon16pxIcPayments', activeIcon: 'Icon16pxIcPaymentsColor' },
     { key: 'bonus', label: '등급 보너스', icon: 'Icon16pxIcPayments', activeIcon: 'Icon16pxIcPaymentsColor' },
@@ -3715,7 +3914,7 @@ ol.lms-list { list-style: decimal; }
     { key: 'log', label: '결정 기록', icon: 'Icon16pxIcList' }
   ];
   var APP_STATUS = { approved: ['승인', 'green'], hold: ['보류', 'yellow'], rejected: ['반려', 'red'] };
-  var LOG_TYPE = { application: '신청 심사', role: '관리자 권한', team: '팀 관리', info: '파트너 정보 수정', standing: '파트너 정지·해지', tier: '등급 변경', pricing: 'Router 수수료율 변경', terms: '등급·Router 수수료율 변경', approve: '딜 승인', reject: '딜 반려', extend: '보호 연장', merge: '동일 고객 합산', rebate: '리베이트', bonus: '등급 보너스', pocDelivered: 'PoC 스페이스 전달', partnerContract: '타임리–고객 계약', spaceDelivered: '스페이스·크레딧 지급', collected: '고객 대금 수금', feePaid: '수수료 지급' };
+  var LOG_TYPE = { application: '신청 심사', role: '관리자 권한', team: '팀 관리', info: '파트너 정보 수정', standing: '파트너 정지·해지', tier: '등급 변경', pricing: 'Router 수수료율 변경', terms: '등급·Router 수수료율 변경', approve: '딜 승인', reject: '딜 반려', extend: '보호 연장', merge: '동일 고객 합산', rebate: '리베이트', bonus: '등급 보너스', pocDelivered: 'PoC 스페이스 전달', partnerContract: '타임리–고객 계약', spaceDelivered: '스페이스·크레딧 지급', collected: '고객 대금 수금', feePaid: '수수료 지급', quoteApprove: '견적 발행 승인', quoteReject: '견적 반려' };
 
   function Admin() {
     var p = usePlatform(), access = useAdminAccess(), ok = access.admin;
@@ -3750,6 +3949,7 @@ ol.lms-list { list-style: decimal; }
     var custMap = useMany(approvedIds.map(function (id) { return 'deals/' + id + '/customers'; }));
     var quoteMap = useMany(quoteOwnerIds.map(function (id) { return 'deals/' + id + '/quotes'; }));
     var custRevMap = useMany(approvedIds.map(function (id) { return 'partners/' + id + '/customerReviews'; }));
+    var quoteRevMap = useMany(approvedIds.map(function (id) { return 'partners/' + id + '/quoteReviews'; }));
     var learnerMap = useMany(approvedIds.map(function (id) { return 'deals/' + id + '/learners'; }));
     var learningMap = useMany(approvedIds.map(function (id) { return 'deals/' + id + '/learning'; }));
     var nameOf = useNames(log.rows.map(function (r) { return r.by; }).concat(partners.rows.map(function (r) { return r.decidedBy; })));
@@ -3785,12 +3985,19 @@ ol.lms-list { list-style: decimal; }
     });
     customers.sort(function (a, b) { return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)); });
     // 발행본 한 건이 한 줄. 초안은 관리자 목록에 넣지 않는다.
-    var issuedQuotes = [];
+    // kind: approved 파트너가 요청해 본사가 승인한 타임리 명의 발행본 · staff 직원이 바로 발행한 것 · legacy 발행 방식이 바뀌기 전에 파트너가 직접 저장한 것
+    var issuedQuotes = [], pendingQuotes = [];
     quoteOwnerIds.forEach(function (pid) {
+      var rvById = {}; (quoteRevMap['partners/' + pid + '/quoteReviews'] || []).forEach(function (r) { rvById[r.id] = r; });
       (quoteMap['deals/' + pid + '/quotes'] || []).forEach(function (d) {
-        (d.issues || []).forEach(function (i) { issuedQuotes.push({ key: pid + d.id + i.number, partnerId: pid, docId: d.id, draftNumber: d.number, issue: i, type: i.snapshot.type, customerName: i.snapshot.customer.name, total: i.total }); });
+        var r = rvById[d.id] || null;
+        (d.issues || []).forEach(function (i) { issuedQuotes.push({ key: pid + d.id + i.number, partnerId: pid, docId: d.id, draftNumber: d.number, issue: i, type: i.snapshot.type, customerName: i.snapshot.customer.name, total: i.total, kind: i.staff || staffById[pid] ? 'staff' : 'legacy' }); });
+        ((r && r.issues) || []).forEach(function (i) { issuedQuotes.push({ key: pid + d.id + i.number, partnerId: pid, docId: d.id, draftNumber: d.number, issue: i, type: i.snapshot.type, customerName: i.snapshot.customer.name, total: i.total, kind: 'approved' }); });
+        // 파트너가 발행을 요청했고 본사가 아직 결정하지 않은 견적
+        if (approvedIds.indexOf(pid) >= 0 && quoteState(d, r) === 'requested') pendingQuotes.push({ key: pid + '/' + d.id + '/' + d.request.at, partnerId: pid, docId: d.id, doc: d, request: d.request, review: r });
       });
     });
+    pendingQuotes.sort(function (a, b) { return String(a.request.at).localeCompare(String(b.request.at)); });
     issuedQuotes.sort(function (a, b) { return String(b.issue.at).localeCompare(String(a.issue.at)); });
     var hqWaiting = customers.filter(function (x) { return custStatus(x).owner === 'hq'; });
 
@@ -3817,8 +4024,9 @@ ol.lms-list { list-style: decimal; }
     }
     var rebateOpen = rebateReqQ.rows.filter(function (r) { var s = rebateState(r, rebateApprovals(r.id)).status; return s === 'pending' || s === 'ready'; });
     var ctx = { isOwnerStaff: isOwnerStaff, rebateOpen: rebateOpen, rebateTodo: rebateTodo, needsReview: needsReview, teams: teams, teamById: teamById, teamOf: teamOf, myTeam: myTeam, staffName: staffName, rebateRequests: rebateReqQ.rows, rebateApprovals: rebateApprovals, learning: learningOf, staff: staff, isAdminStaff: isAdminStaff, ownerName: ownerName, apps: apps.rows, partners: partners.rows, partnerById: partnerById, appById: appById, deals: allDeals, customers: customers, issuedQuotes: issuedQuotes, log: log.rows, nameOf: nameOf, go: goSec };
+    ctx.pendingQuotes = pendingQuotes;
     var items = ADMIN_MENU.map(function (m) {
-      return { label: m.label, to: '/admin/' + m.key, icon: m.icon, activeIcon: m.activeIcon || m.icon, isNew: (m.key === 'applications' && pendingApps.length > 0) || (m.key === 'deals' && pendingDeals.length > 0) || (m.key === 'customers' && hqWaiting.length > 0) || (m.key === 'rebates' && rebateTodo.length > 0) };
+      return { label: m.label, to: '/admin/' + m.key, icon: m.icon, activeIcon: m.activeIcon || m.icon, isNew: (m.key === 'applications' && pendingApps.length > 0) || (m.key === 'deals' && pendingDeals.length > 0) || (m.key === 'customers' && hqWaiting.length > 0) || (m.key === 'rebates' && rebateTodo.length > 0) || (m.key === 'quotes' && pendingQuotes.length > 0) };
     });
     function onSideClick(e) {
       var txt = (e.target.textContent || '').trim();
@@ -3932,6 +4140,8 @@ ol.lms-list { list-style: decimal; }
         Kpi('지급한 수수료', won(c.customers.reduce(function (a, x) { return a + ((x.hq.feePaid && Number(x.hq.feePaid.amount)) || 0); }, 0)), '전체 파트너 합계'),
         Kpi('리베이트 승인 대기', c.rebateOpen.length + '건', '내가 처리할 건 ' + c.rebateTodo.length + '건'),
         Kpi('세일즈 인증 없는 파트너', active.filter(function (x) { return c.learning(x.id).certs.sales === 0; }).length + '곳', 'Registered 요건 미충족')),
+      c.pendingQuotes.length ? h('div', { style: { width: '100%' } }, h(Notice, { kind: 'warn', title: '견적 발행 승인 대기 ' + c.pendingQuotes.length + '건' }, h('div', { className: 'stack-s' }, '파트너가 발행을 요청한 견적서가 있어요. 확인하고 승인하거나 반려해 주세요.',
+        h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { c.go('quotes'); } }, '견적서 승인·발행으로'))))) : null,
       h('div', { className: 'grid-2', style: { width: '100%' } },
         h('div', { className: 'box stack' }, h('div', { className: 'between' }, P('head-sm-bold', '검토 대기 신청'), h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { c.go('applications'); } }, '전체 보기')),
           props.pendingApps.length ? h('div', { className: 'stack-s' }, props.pendingApps.slice(0, 5).map(function (a) {
