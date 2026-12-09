@@ -83,6 +83,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .table-scroll.dense th:first-child, .table-scroll.dense td:first-child { padding-left: 16px; }
 .table-scroll.dense th:last-child, .table-scroll.dense td:last-child { padding-right: 16px; }
 .table-scroll td.name-cell { white-space: normal; min-width: 140px; word-break: keep-all; }
+.table-scroll td.name-cell.slim { min-width: 96px; }   /* 파트너 이름처럼 짧은 이름 칸 */
 /* 그래도 넘치는 좁은 화면에서는 마지막(버튼) 칸을 오른쪽에 붙여 둔다. */
 .table-scroll.pin-last th:last-child, .table-scroll.pin-last td:last-child:not([colspan]) { position: sticky; right: 0; z-index: 1; box-shadow: inset 1px 0 0 var(--color-borders-default); }
 .clickable { cursor: pointer; }
@@ -618,6 +619,20 @@ ol.lms-list { list-style: decimal; }
       h(T.Table, { tableClassName: '!min-w-0' },
         h('thead', null, h('tr', null, props.cols.map(function (c) { return h(T.TH, { key: c }, c); }))),
         h('tbody', null, props.rows.length ? props.rows : h('tr', null, h(T.TD, { colSpan: props.cols.length }, h('div', { className: 'empty body-md-regular' }, props.empty || '아직 항목이 없어요.'))))));
+  }
+  // 딜 표(포털, 관리자 딜 검토)가 같이 쓰는 머리글과 칸. 고객 유형은 고객사 이름 아래 줄에 적는다(칸을 따로 두면 표가 화면 폭을 넘는다).
+  var DEAL_COLS = ['고객사', '제품', 'AI 금액 · 수수료율', 'Router 금액 · 수수료율', '동일 고객 합산', '단계', '등록 상태', '보호 만료'];
+  function dealLeadCells(d) {
+    return [
+      h(T.TD, { key: 'name', className: 'name-cell' }, d.customer, h('div', { className: 'body-sm-regular muted' }, segLabel(d.segment)),
+        d.link ? h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, '고객사 진행 연결') : null),
+      h(T.TD, { key: 'product' }, d.ai && d.router ? h(F, null, h('div', null, 'Timely AI'), h('div', null, 'Timely Router')) : productLabel(d)),   // 두 제품이면 두 줄로 적어 칸을 좁힌다
+      h(T.TD, { key: 'ai' }, h('span', { className: 'num' }, d.ai ? won(d.ai) + ' · ' + rateLabel(d) : '-')),
+      h(T.TD, { key: 'router' }, h('span', { className: 'num' }, d.router ? won(d.router) + ' · ' + routerRateLabel(d) : '-')),
+      h(T.TD, { key: 'merge' }, d.mergeLabel)];
+  }
+  function dealProtectCell(d) {
+    return h(T.TD, { key: 'protect' }, h('span', { className: 'num' }, d.protectEnd || '-'), d.protectEnd && d.review.extended ? h('div', { className: 'body-sm-regular muted' }, '연장') : null);
   }
   function Kpi(label, value, note) {
     return h('div', { className: 'kpi', key: label },
@@ -1571,12 +1586,7 @@ ol.lms-list { list-style: decimal; }
       return list.map(function (d) {
         var s = dealStatus(d);
         return h('tr', { key: d.id },
-          h(T.TD, { className: 'name-cell' }, d.customer, h('div', { className: 'body-sm-regular muted' }, segLabel(d.segment)),
-            d.link ? h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, '고객사 진행 연결') : null),
-          h(T.TD, null, d.ai && d.router ? h(F, null, h('div', null, 'Timely AI'), h('div', null, 'Timely Router')) : productLabel(d)),   // 두 제품이면 두 줄로 적어 칸을 좁힌다
-          h(T.TD, null, h('span', { className: 'num' }, d.ai ? won(d.ai) + ' · ' + rateLabel(d) : '-')),
-          h(T.TD, null, h('span', { className: 'num' }, d.router ? won(d.router) + ' · ' + routerRateLabel(d) : '-')),
-          h(T.TD, null, d.mergeLabel),
+          dealLeadCells(d),
           h(T.TD, null, d.contractConfirmed ? h(F, null, '계약 완료', h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, '본사 계약 기록 ' + shortDate(d.closedAt)))
             : editable && !dealOut(d) && d.review.status !== '반려'
             ? h('select', { className: 'native', style: { width: 108, height: 32 }, value: d.stage, 'aria-label': d.customer + ' 진행 단계',
@@ -1589,12 +1599,11 @@ ol.lms-list { list-style: decimal; }
                 STAGES.filter(function (x) { return x !== '계약 완료' || !d.link || d.stage === '계약 완료'; }).map(function (x) { return h('option', { key: x }, x); }))
             : d.stage),
           h(T.TD, null, h(T.Badge, { theme: s.theme }, s.text)),
-          h(T.TD, null, h('span', { className: 'num' }, d.protectEnd || '-'), d.protectEnd && d.review.extended ? h('div', { className: 'body-sm-regular muted' }, '연장') : null),
+          dealProtectCell(d),
           editable ? h(T.TD, null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setDealMsg(null); setManageId(d.id); } }, '관리')) : null);
       });
     }
-    // 고객 유형은 고객사 이름 아래 줄에 적는다(칸을 따로 두면 표가 포털 폭을 넘는다).
-    var dealCols = ['고객사', '제품', 'AI 금액 · 수수료율', 'Router 금액 · 수수료율', '동일 고객 합산', '단계', '등록 상태', '보호 만료'];
+    var dealCols = DEAL_COLS;
 
     var body;
     if (tab === '대시보드') {
@@ -4224,15 +4233,16 @@ ol.lms-list { list-style: decimal; }
     return h(F, null,
       PageHead('딜 검토', '파트너가 등록한 딜을 승인하고, 보호 기간 연장과 동일 고객 합산을 판단해요.'),
       h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: ['승인 대기', '승인', '반려', '철회·실주', '전체'], value: filter, onChange: setFilter })),
+      // 포털 딜 표와 같은 칸에 파트너 칸만 앞에 더한다.
       h('div', { style: { width: '100%' } }, h(DataTable, {
-        cols: ['파트너', '고객사', '고객 유형', 'AI 금액', 'AI 수수료율', 'Router 금액', '합산 판단', '단계', '상태', '보호 만료'], empty: '해당하는 딜이 없어요.',
+        dense: true, cols: ['파트너'].concat(DEAL_COLS), empty: '해당하는 딜이 없어요.',
         rows: rows.map(function (d) {
           var s = dealStatus(d);
           return h('tr', { key: d.partnerId + d.id, className: 'clickable', tabIndex: 0, onClick: function () { setOpen({ partnerId: d.partnerId, id: d.id }); }, onKeyDown: function (e) { if (e.key === 'Enter') setOpen({ partnerId: d.partnerId, id: d.id }); } },
-            h(T.TD, null, (c.partnerById[d.partnerId] || {}).company + standingSuffix(c.partnerById[d.partnerId])), h(T.TD, null, h('span', { className: 'body-md-bold' }, d.customer)), h(T.TD, null, segLabel(d.segment)),
-            h(T.TD, null, h('span', { className: 'num' }, d.ai ? won(d.ai) : '-')), h(T.TD, null, h('span', { className: 'num' }, rateLabel(d))), h(T.TD, null, h('span', { className: 'num' }, d.router ? won(d.router) : '-')),
-            h(T.TD, null, d.mergeLabel), h(T.TD, null, d.stage), h(T.TD, null, h(T.Badge, { theme: s.theme }, s.text), d.editedAfter ? h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, '승인 뒤 금액 수정') : null),
-            h(T.TD, null, h('span', { className: 'num' }, d.protectEnd ? d.protectEnd + (d.review.extended ? ' (연장)' : '') : '-')));
+            h(T.TD, { className: 'name-cell slim' }, (c.partnerById[d.partnerId] || {}).company + standingSuffix(c.partnerById[d.partnerId])),
+            dealLeadCells(d),
+            h(T.TD, null, d.stage), h(T.TD, null, h(T.Badge, { theme: s.theme }, s.text), d.editedAfter ? h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, '승인 뒤 금액 수정') : null),
+            dealProtectCell(d));
         }) })),
       cur ? h(DealModal, { key: cur.partnerId + cur.id, deal: cur, siblings: c.deals.filter(function (x) { return x.partnerId === cur.partnerId && x.customer === cur.customer && x.id !== cur.id && x.review.status !== '반려' && !dealOut(x); }), partner: c.partnerById[cur.partnerId], onClose: function () { setOpen(null); } }) : null);
   }
