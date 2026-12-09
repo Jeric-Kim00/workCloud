@@ -23,11 +23,16 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 :root[data-theme="dark"] .brand-logo.logo-dark { display: flex; }
 .pbadge-wrap { position: relative; display: inline-block; overflow: hidden; align-self: flex-start; flex: none; max-width: 100%; line-height: 0; }
 .pbadge { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
-/* Premier 배지: 화면에서만 빛이 비스듬히 지나간다. 저장되는 PNG에는 들어가지 않는다. */
-.pbadge-wrap.holo::after { content: ""; position: absolute; inset: -20% auto -20% 0; width: 45%; pointer-events: none; transform: translateX(-140%) skewX(-20deg);
-  background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.55) 45%, rgba(190,235,255,.45) 55%, rgba(255,255,255,0) 100%); animation: pbadge-sheen 4.5s ease-in-out infinite; }
-@keyframes pbadge-sheen { 0%, 55% { transform: translateX(-140%) skewX(-20deg); } 100% { transform: translateX(380%) skewX(-20deg); } }
-@media (prefers-reduced-motion: reduce) { .pbadge-wrap.holo::after { animation: none; display: none; } }
+/* Premier 배지: 화면에서만 무지갯빛이 흐르고 빛이 비스듬히 지나간다. 저장되는 PNG에는 들어가지 않는다. */
+.pbadge-wrap.holo { isolation: isolate; }
+/* 색만 바꾸는 겹침(color)이라 흰 바탕과 검은 로고는 그대로 두고 무지갯빛 부분만 색이 흐른다. */
+.pbadge-wrap.holo::before { content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color; opacity: .85; -webkit-mask-image: var(--holo-mask); mask-image: var(--holo-mask);
+  background: linear-gradient(115deg, #ff8bd8, #8bbcff, #8bffd0, #fff08b, #ff8bd8, #8bbcff, #8bffd0, #fff08b, #ff8bd8); background-size: 200% 100%; animation: pbadge-flow 5s linear infinite; }
+.pbadge-wrap.holo::after { content: ""; position: absolute; inset: -20% auto -20% 0; width: 38%; pointer-events: none; transform: translateX(-150%) skewX(-20deg);
+  background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.95) 50%, rgba(255,255,255,0) 100%); animation: pbadge-sheen 3.2s ease-in-out infinite; }
+@keyframes pbadge-flow { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@keyframes pbadge-sheen { 0%, 30% { transform: translateX(-150%) skewX(-20deg); } 100% { transform: translateX(420%) skewX(-20deg); } }
+@media (prefers-reduced-motion: reduce) { .pbadge-wrap.holo::before, .pbadge-wrap.holo::after { animation: none; display: none; } }
 .brand-mark { width: 24px; height: 24px; border-radius: 8px; background: var(--color-primary-default); color: var(--color-text-button-fill-text); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
 .nav { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; overflow-x: auto; }
 .nav-link { background: none; border: 0; cursor: pointer; padding: 8px 10px; border-radius: 8px; color: var(--color-text-light); font: inherit; white-space: nowrap; }
@@ -1011,6 +1016,7 @@ ol.lms-list { list-style: decimal; }
   /* ───────── 공식 파트너 배지 ─────────
      공식 타임리 로고(상단 바에 그린 logo-timely)와 브랜드 보라로 등급별 배지를 그려 PNG로 만든다. 등급에 따라 바탕이 달라진다. */
   var BADGES = {}, badgeListeners = [], badgeStarted = false;
+  var premierPanelAt = 0.5;   // 가로형 Premier에서 무지갯빛 칸이 시작하는 가로 위치(0~1). 그릴 때 정해진다.
   function drawBadge(tier, logo) {
     var premier = tier === 'Premier', soft = tier === 'Advanced';
     var H = 200, pad = 44, lh = 60, lw = Math.round(lh * logo.naturalWidth / logo.naturalHeight), gap = 34;
@@ -1022,6 +1028,7 @@ ol.lms-list { list-style: decimal; }
     var star = premier ? 46 : 0;                       // Premier만 등급 이름 앞에 별 표시가 붙는다
     var panelX = pad + lw + gap, textX = panelX + (premier ? 0 : 2) + gap, W = Math.ceil(textX + Math.max(w1, w2 + star) + pad);
     cv.width = W; cv.height = H;
+    if (premier) premierPanelAt = panelX / W;
     var r = 28, bw = premier ? 3 : 2, o = bw / 2;
     function outline() { cx.beginPath(); cx.moveTo(o + r, o); cx.arcTo(W - o, o, W - o, H - o, r); cx.arcTo(W - o, H - o, o, H - o, r); cx.arcTo(o, H - o, o, o, r); cx.arcTo(o, o, W - o, o, r); cx.closePath(); }
     outline(); cx.fillStyle = soft ? '#f8f5ff' : '#ffffff'; cx.fill();
@@ -1138,7 +1145,10 @@ ol.lms-list { list-style: decimal; }
     var src = badgeSrc(props.tier, props.shape);
     if (!src) return null;
     var ht = props.height || 48, seal = props.shape === 'seal';
-    return h('span', { className: 'pbadge-wrap' + (props.tier === 'Premier' ? ' holo' : ''), style: { height: ht, borderRadius: seal ? '50%' : Math.round(ht * 0.14) } },
+    // 색이 흐르는 효과는 무지갯빛 부분(인장형은 바깥 띠, 가로형은 오른쪽 칸)에만 건다.
+    var at = (premierPanelAt * 100).toFixed(2) + '%';
+    var mask = seal ? 'radial-gradient(circle closest-side, transparent 0 69%, #000 70%)' : 'linear-gradient(90deg, transparent 0 ' + at + ', #000 ' + at + ')';
+    return h('span', { className: 'pbadge-wrap' + (props.tier === 'Premier' ? ' holo' : ''), style: { height: ht, borderRadius: seal ? '50%' : Math.round(ht * 0.14), '--holo-mask': mask } },
       h('img', { className: 'pbadge', src: src, alt: 'Timely Official Partner ' + props.tier + ' ' + (seal ? '원형 인장' : '배지') }));
   }
   async function saveBadgeFile(tier, shape) {
