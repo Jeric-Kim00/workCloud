@@ -1020,18 +1020,29 @@ ol.lms-list { list-style: decimal; }
     function outline() { cx.beginPath(); cx.moveTo(o + r, o); cx.arcTo(W - o, o, W - o, H - o, r); cx.arcTo(W - o, H - o, o, H - o, r); cx.arcTo(o, H - o, o, o, r); cx.arcTo(o, o, W - o, o, r); cx.closePath(); }
     outline(); cx.fillStyle = soft ? '#f8f5ff' : '#ffffff'; cx.fill();
     if (premier) {   // 로고는 흰 바탕에 검은색 그대로 두고, 오른쪽 칸만 보라로 채운다
-      cx.save(); outline(); cx.clip(); cx.fillStyle = '#5e0aff'; cx.fillRect(panelX, 0, W - panelX, H); cx.restore();
+      // 오른쪽 칸은 홀로그램 박 느낌: 무지갯빛 그라데이션 + 비스듬한 잔선 + 광택 (인장형 Premier와 같은 색)
+      cx.save(); outline(); cx.clip(); cx.beginPath(); cx.rect(panelX, 0, W - panelX, H); cx.clip();
+      var g = cx.createLinearGradient(panelX, H, W, 0);
+      ['#cdbdff', '#a9e4ff', '#b8ffe1', '#fff4b8', '#ffc4e4', '#cdbdff', '#a9e4ff'].forEach(function (col, j, arr) { g.addColorStop(j / (arr.length - 1), col); });
+      cx.fillStyle = g; cx.fillRect(panelX, 0, W - panelX, H);
+      cx.strokeStyle = 'rgba(255,255,255,.4)'; cx.lineWidth = 2;
+      for (var x0 = panelX - H; x0 < W; x0 += 8) { cx.beginPath(); cx.moveTo(x0, H); cx.lineTo(x0 + H, 0); cx.stroke(); }
+      var sheen = cx.createLinearGradient(panelX, 0, W, H);
+      [[0, 0], [0.25, 0], [0.4, 0.6], [0.5, 0], [0.72, 0], [0.82, 0.4], [0.9, 0], [1, 0]].forEach(function (st) { sheen.addColorStop(st[0], 'rgba(255,255,255,' + st[1] + ')'); });
+      cx.fillStyle = sheen; cx.fillRect(panelX, 0, W - panelX, H);
+      cx.restore();
+      cx.fillStyle = '#5e0aff'; cx.fillRect(panelX - 2, 0, 4, H);
     } else { cx.fillStyle = '#c9cdd2'; cx.fillRect(panelX, 52, 2, H - 104); }
     outline(); cx.lineWidth = bw; cx.strokeStyle = premier || soft ? '#5e0aff' : '#c9cdd2'; cx.stroke();
     cx.drawImage(logo, pad, (H - lh) / 2, lw, lh);
     cx.textBaseline = 'alphabetic';
-    cx.font = f1; spaced('4px'); cx.fillStyle = premier ? '#e2d6ff' : '#4d5053'; cx.fillText('OFFICIAL PARTNER', textX, 84);
+    cx.font = f1; spaced('4px'); cx.fillStyle = premier ? '#2c1470' : '#4d5053'; cx.fillText('OFFICIAL PARTNER', textX, 84);
     if (premier) {   // 네 갈래 별
       var sx = textX + 17, sy = 123, R = 17, q = 5;
       cx.beginPath(); cx.moveTo(sx, sy - R); cx.quadraticCurveTo(sx + q - 2, sy - q + 2, sx + R, sy); cx.quadraticCurveTo(sx + q - 2, sy + q - 2, sx, sy + R); cx.quadraticCurveTo(sx - q + 2, sy + q - 2, sx - R, sy); cx.quadraticCurveTo(sx - q + 2, sy - q + 2, sx, sy - R); cx.closePath();
-      cx.fillStyle = '#ffffff'; cx.fill();
+      cx.fillStyle = '#5e0aff'; cx.fill();
     }
-    cx.font = f2; spaced('0px'); cx.fillStyle = premier ? '#ffffff' : '#5e0aff'; cx.fillText(tier, textX + star, 140);
+    cx.font = f2; spaced('0px'); cx.fillStyle = premier ? '#2c1470' : '#5e0aff'; cx.fillText(tier, textX + star, 140);
     return cv.toDataURL('image/png');
   }
   // 원형 인장형 배지. 바깥 띠 색으로 등급을 구분하고, 가운데 흰 원에 검은 로고를 그대로 넣는다.
