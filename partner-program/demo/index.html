@@ -3277,7 +3277,6 @@ ol.lms-list { list-style: decimal; }
     poc: '본 견적은 선불 PoC 이용 제안이며, 이용 및 정산 조건은 별도 합의합니다.',
     ai: '상품 구성과 단가는 담당자 입력 기준의 제안이며, 이용 조건은 별도 합의합니다.'
   };
-  var QDISCOUNTS = { router: ['별도 협의', '할인 없음', '5', '8', '10', '12'], poc: ['별도 협의', '할인 없음', '5', '8', '10', '12', '100'] };
   var AI_MODES = { qty: '수량 × 단가', total: '총금액 직접 입력', period: '인원 × 월 제공량 × 개월 × 단가', periodTotal: '기간형 총금액 직접 입력' };
   var VAT_MODES = { excl: 'VAT 10% 별도', incl: 'VAT 포함', zero: 'VAT 0%' };
   var MAXWON = 1e12, AI_MAX_ITEMS = 30;
@@ -3342,10 +3341,10 @@ ol.lms-list { list-style: decimal; }
     return t.toISOString().slice(0, 10);
   }
   function isMonths(x) { var n = num(x); return Number.isInteger(n) && n >= 1 && n <= 120; }
-  // 선불 PoC 할인율은 직접 입력한다(0~100, 소수 둘째 자리). 빈칸과 예전 값 '별도 협의'는 미정(null), '할인 없음'은 0.
+  // 선불 PoC와 일반 라우터의 할인율은 직접 입력한다(0~100, 소수 둘째 자리). 빈칸과 예전 값 '별도 협의'는 미정(null), '할인 없음'은 0.
   function discNum(q) { var s = String(q.discount == null ? '' : q.discount).trim(); if (s === '할인 없음') return 0; return isRate(s) ? Number(s) : null; }
-  function discBad(q) { var s = String(q.discount == null ? '' : q.discount).trim(); return q.type === 'poc' && s !== '' && s !== '별도 협의' && s !== '할인 없음' && !isRate(s); }
-  var MSG_POC_RATE = '선납 공급가액 할인율은 0~100 사이 숫자로, 소수 둘째 자리까지 입력해 주세요. 정해지지 않았으면 비워 두세요.';
+  function discBad(q) { var s = String(q.discount == null ? '' : q.discount).trim(); return (q.type === 'poc' || q.type === 'router') && s !== '' && s !== '별도 협의' && s !== '할인 없음' && !isRate(s); }
+  var MSG_POC_RATE = '할인율은 0~100 사이 숫자로, 소수 둘째 자리까지 입력해 주세요. 정해지지 않았으면 비워 두세요.';
   function isRate(x) { var s = String(x == null ? '' : x).trim(); return /^\d+(\.\d{1,2})?$/.test(s) && Number(s) <= 100; }
   function plainStr(x) { return String(x == null ? '' : x).replace(/,/g, '').trim(); }
   function isUsd(x) { var s = plainStr(x); return /^\d+(\.\d{1,2})?$/.test(s) && Number(s) > 0 && Number(s) <= 1e9; }
@@ -3679,7 +3678,6 @@ ol.lms-list { list-style: decimal; }
     }
     function setType(v) {
       var n = Object.assign({}, q, { type: v });
-      if (v !== 'poc' && QDISCOUNTS[v] && QDISCOUNTS[v].indexOf(n.discount) < 0) n.discount = '별도 협의';
       if (v === 'post') {   // 예전에 저장한 견적에는 후불 항목이 없다
         if (n.months == null) n.months = '12';
         if (n.billDiscount == null) n.billDiscount = '';
@@ -3809,9 +3807,8 @@ ol.lms-list { list-style: decimal; }
               termField(TERMS_END[0]))
             : h(F, null,
               post ? P('body-sm-regular muted', '청구할인율은 1단계 기본 정보에서 고쳐요. 지금 값: ' + billRateLabel(q))
-                : q.type === 'poc' ? fld('선납 공급가액 할인율 (%)', h(QDec, { id: 'q-discount', value: q.discount === '별도 협의' ? '' : q.discount === '할인 없음' ? '0' : q.discount, error: discBad(q), placeholder: '비우면 별도 협의', onValue: function (v) { set('discount')(v === '' ? '별도 협의' : v); } }),
-                    { error: discBad(q) ? MSG_POC_RATE : null, help: '0~100 사이 숫자를 직접 넣어요(소수 둘째 자리까지). 할인이 없으면 0, 정해지지 않았으면 비워 두세요.' })
-                : fld('사용단가 할인율 (%)', h(QSel, { id: 'q-discount', label: '할인율', options: QDISCOUNTS[q.type], value: q.discount, onValue: set('discount') })),
+                : fld(q.type === 'poc' ? '선납 공급가액 할인율 (%)' : '사용단가 할인율 (%)', h(QDec, { id: 'q-discount', value: q.discount === '별도 협의' ? '' : q.discount === '할인 없음' ? '0' : q.discount, error: discBad(q), placeholder: '비우면 별도 협의', onValue: function (v) { set('discount')(v === '' ? '별도 협의' : v); } }),
+                    { error: discBad(q) ? MSG_POC_RATE : null, help: '0~100 사이 숫자를 직접 넣어요(소수 둘째 자리까지). 할인이 없으면 0, 정해지지 않았으면 비워 두세요.' + (q.type === 'poc' ? '' : ' 사용단가 할인은 정산 때 적용해서 견적금액은 바뀌지 않아요.') }),
               post ? null : h(QCheck, { label: '참고 환율을 견적서에 표시', value: q.fx.on, onValue: setIn('fx', 'on') }),
               (post ? pinfo.usdOk : q.fx.on) ? h(F, null,
                 post ? null : fld('참고 환율 (원 / USD)', h(QDec, { id: 'q-fx-rate', value: q.fx.rate, onValue: setIn('fx', 'rate') })),
