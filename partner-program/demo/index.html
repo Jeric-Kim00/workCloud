@@ -3544,11 +3544,15 @@ ol.lms-list { list-style: decimal; }
     delete n.partnerOf;
     return n;
   }
-  // 본사 승인 항목: 견적에 들어간 할인과 무상 조건
+  // 본사 승인 항목: 견적에 들어간 할인과 무상 조건, 후불 라우터의 청구 조건(청구 주기, 납부 기한)
   function quoteAskItems(q) {
     var out = [], t = q.terms || {};
     if (q.type === 'ai') { if ((num(q.ai && q.ai.discount) || 0) > 0) out.push('견적금액 할인 ' + wonFull(num(q.ai.discount))); }
-    else if (q.type === 'post') { var pi = postInfo(q); if (pi.rate) out.push('청구할인율 ' + plainNum(pi.rate) + '%'); }
+    else if (q.type === 'post') {   // 후불은 청구 조건(청구 주기, 납부 기한)도 본사가 승인한다
+      var pi = postInfo(q), due = String(t.payDue || '').trim();
+      if (pi.rate) out.push('청구할인율 ' + plainNum(pi.rate) + '%');
+      out.push('청구 주기 ' + pi.cycle, '납부 기한 ' + (due || '미정'));
+    }
     else if (discNum(q) > 0) out.push((q.type === 'poc' ? '선납 공급가액 할인율 ' : '사용단가 할인율 ') + plainNum(discNum(q)) + '%');
     else if (discNum(q) === null) out.push('할인율 별도 협의');
     if (q.type === 'poc' && (num(t.freeAmount) || 0) > 0) out.push('무상 이용금액 ' + wonFull(num(t.freeAmount)) + ' 상당');
