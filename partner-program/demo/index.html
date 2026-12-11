@@ -3646,7 +3646,7 @@ ol.lms-list { list-style: decimal; }
   }
 
   // 정산 기록 창: 수금(여러 번), 수수료 지급, 환불·감액, 수수료 회수. 저장하기 직전에 최신 문서를 다시 읽어 그 사이 바뀌었으면 멈춘다.
-  var SETTLE_LABEL = { collected: '고객 대금 수금', feePaid: '수수료 지급', refund: '환불·감액', recover: '수수료 회수', void: '정산 기록 무효', void: '정산 기록 무효' };
+  var SETTLE_LABEL = { collected: '고객 대금 수금', feePaid: '수수료 지급', refund: '환불·감액', recover: '수수료 회수', void: '정산 기록 무효' };
   function SettleModal(props) {
     var c = props.ctx, act = props.act, x = act.c, st = settleOne(x), key = act.key, col = act.col, router = st.mode === 'router';
     var company = (c.partnerById[x.partnerId] || {}).company || '', path = 'partners/' + x.partnerId + '/customerReviews/' + x.id;
