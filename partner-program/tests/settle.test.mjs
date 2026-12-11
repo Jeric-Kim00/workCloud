@@ -11,7 +11,7 @@ const cust = (o) => Object.assign({ segment: '공공기관', createdAt: at, deal
 const base = (o) => Object.assign({ spaceDelivered: { date: '2026-11-06', credits: 100, at, by: 'u_me' } }, o);
 const seed = {
   // A: 승인된 Timely AI 딜(1,000만 원)을 연결한 고객사
-  'deals/u_me/items/d1': deal({ customer: '[검사] 정산시청', bizno: '111-11-11111', ai: 10000000 }),
+  'deals/u_me/items/d1': deal({ customer: '[검사] 정산시청', bizno: '111-11-11119', ai: 10000000 }),
   'partners/u_me/dealReviews/d1': ok,
   'deals/u_me/customers/c1': cust({ name: '[검사] 정산시청', domain: 'settle', dealId: 'd1', contracted: { date: '2026-11-02', domain: 'settle', amount: 10000000, at } }),
   'partners/u_me/customerReviews/c1': base({ partnerContract: { date: '2026-11-05', amount: 10000000, at, by: 'u_me' } }),
@@ -20,19 +20,19 @@ const seed = {
   'partners/u_me/customerReviews/c2': base({ partnerContract: { date: '2026-10-05', amount: 5000000, at, by: 'u_me' },
     collected: { date: '2026-10-20', amount: 3000000, at, by: 'u_me' }, feePaid: { date: '2026-10-25', amount: 150000, at, by: 'u_me' } }),
   // C: 6,000만 원 딜(8% 구간). 2,000만 원을 감액하면 최종 금액 4,000만 원(5% 구간)
-  'deals/u_me/items/d3': deal({ customer: '[검사] 구간공사', bizno: '333-33-33333', ai: 60000000 }),
+  'deals/u_me/items/d3': deal({ customer: '[검사] 구간공사', bizno: '333-33-33336', ai: 60000000 }),
   'partners/u_me/dealReviews/d3': ok,
   'deals/u_me/customers/c3': cust({ name: '[검사] 구간공사', domain: 'band', dealId: 'd3', contracted: { date: '2026-11-02', domain: 'band', amount: 60000000, at } }),
   'partners/u_me/customerReviews/c3': base({ partnerContract: { date: '2026-11-05', amount: 60000000, product: 'Timely AI (계약금액 기준)', at, by: 'u_me' } }),
-  // D, E: 같은 식별번호(222-22-22222)의 Timely Router 고객사 둘
-  'deals/u_me/items/d4': deal({ customer: '[검사] 라우터대학', bizno: '222-22-22222', router: 6000000 }),
+  // D, E: 같은 식별번호(222-22-22227)의 Timely Router 고객사 둘
+  'deals/u_me/items/d4': deal({ customer: '[검사] 라우터대학', bizno: '222-22-22227', router: 6000000 }),
   'partners/u_me/dealReviews/d4': ok,
   'deals/u_me/customers/c4': cust({ name: '[검사] 라우터대학', domain: 'router', dealId: 'd4', contracted: { date: '2026-06-02', domain: 'router', amount: 6000000, at } }),
   'partners/u_me/customerReviews/c4': base({ partnerContract: { date: '2026-06-05', amount: 6000000, product: 'Timely Router (후불 · 월별 청구)', at, by: 'u_me' } }),
-  'deals/u_me/customers/c5': cust({ name: '[검사] 라우터대학 산학협력단', bizno: '2222222222', domain: 'routerb', contracted: { date: '2026-11-02', domain: 'routerb', amount: 3000000, at } }),
+  'deals/u_me/customers/c5': cust({ name: '[검사] 라우터대학 산학협력단', bizno: '2222222227', domain: 'routerb', contracted: { date: '2026-11-02', domain: 'routerb', amount: 3000000, at } }),
   'partners/u_me/customerReviews/c5': base({ partnerContract: { date: '2026-11-05', amount: 3000000, product: 'Timely Router (후불 · 월별 청구)', at, by: 'u_me' } }),
   // F: Router만 있는 딜을 연결했고 아직 타임리–고객 계약 전
-  'deals/u_me/items/d6': deal({ customer: '[검사] 계약전기업', bizno: '222-22-22222', router: 2000000 }),
+  'deals/u_me/items/d6': deal({ customer: '[검사] 계약전기업', bizno: '222-22-22227', router: 2000000 }),
   'partners/u_me/dealReviews/d6': ok,
   'deals/u_me/customers/c6': cust({ name: '[검사] 계약전기업', domain: 'pre', dealId: 'd6', contracted: { date: '2026-11-02', domain: 'pre', amount: 2000000, at } }),
 };
@@ -54,7 +54,7 @@ export default async function () {
 
   suite('Timely AI · 분할 수금, 수수료는 잔금 뒤 한 번');
   let t = await cardText(A);
-  check('수금 전: 남은 수금액 = 계약금액, 식별번호는 연결한 딜에서', t.includes('본사 처리 대기 · 고객 대금 수금') && t.includes('남은 수금액 10,000,000원') && t.includes('식별번호 111-11-11111'), t);
+  check('수금 전: 남은 수금액 = 계약금액, 식별번호는 연결한 딜에서', t.includes('본사 처리 대기 · 고객 대금 수금') && t.includes('남은 수금액 10,000,000원') && t.includes('식별번호 111-11-11119'), t);
   await press(A, '7. 고객 대금 수금 기록');
   check('수금액 기본값은 남은 수금액', (await val('amount')) === '10000000');
   await fill({ date: '2026-11-20', amount: '4000000' }); await record();
@@ -191,7 +191,7 @@ export default async function () {
   await s.side('딜 검토'); await s.p.getByText('전체', { exact: true }).first().click(); await s.t(400);
   await s.p.locator('tbody tr').filter({ hasText: '[검사] 계약전기업' }).first().click(); await s.t(600);
   dt = await s.dialogText();
-  check('딜 검토: 같은 식별번호에 Router 수금이 있으면 신규가 아니라고 알린다', dt.includes('식별번호 222-22-22222') && dt.includes('이미 Timely Router 수금이 있는 고객사예요') && dt.includes('2026-07 청구분부터'), dt);
+  check('딜 검토: 같은 식별번호에 Router 수금이 있으면 신규가 아니라고 알린다', dt.includes('식별번호 222-22-22227') && dt.includes('이미 Timely Router 수금이 있는 고객사예요') && dt.includes('2026-07 청구분부터'), dt);
   await s.p.keyboard.press('Escape'); await s.t(300);
   await s.nav('파트너 포털'); await s.tab('고객사 진행');
   t = await cardText(A);

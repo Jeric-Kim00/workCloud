@@ -21,19 +21,21 @@ export default async function () {
   suite('식별번호 · 딜 등록');
   await s.p.fill('#d-customer', '[검사] 새고객');
   await s.p.locator('form button[type=submit]').click(); await s.t(300);
-  check('번호 없이는 등록할 수 없다', (await formMsg()).includes('10자리를 확인해 주세요'), await formMsg());
+  check('번호 없이는 등록할 수 없다', (await formMsg()).includes('번호 검증식에 맞지 않아요'), await formMsg());
   await s.p.fill('#d-bizno', '123-45-678'); await s.p.locator('form button[type=submit]').click(); await s.t(300);
-  check('자릿수가 틀리면 막는다', (await formMsg()).includes('10자리를 확인해 주세요'), await formMsg());
-  await s.p.fill('#d-bizno', '5555555555');
+  check('자릿수가 틀리면 막는다', (await formMsg()).includes('번호 검증식에 맞지 않아요'), await formMsg());
+  await s.p.fill('#d-bizno', '5555555555'); await s.p.locator('form button[type=submit]').click(); await s.t(300);
+  check('10자리여도 검증식에 맞지 않으면 막는다', (await formMsg()).includes('번호 검증식에 맞지 않아요') && !(await items()).some((x) => x.customer === '[검사] 새고객'), await formMsg());
+  await s.p.fill('#d-bizno', '5555555553');
   await s.p.locator('form').getByText('고객 유형 고르기').click(); await s.t(300);
   await s.p.getByText('중앙행정기관', { exact: false }).first().click().catch(() => {}); await s.t(300);
   await s.p.fill('#d-ai', '20000000'); await s.p.fill('#d-close', '2027-01');
   await s.p.locator('form button[type=submit]').click(); await s.t(400);
   let dt = await s.dialogText().catch(() => '');
-  check('확인 팝업에 식별번호가 000-00-00000 꼴로 보인다', dt.includes('식별번호 555-55-55555'), dt + ' / ' + await formMsg());
+  check('확인 팝업에 식별번호가 000-00-00000 꼴로 보인다', dt.includes('식별번호 555-55-55553'), dt + ' / ' + await formMsg());
   await s.dialog().locator('button').last().click(); await s.t(900);
   let saved = (await items()).find((x) => x.customer === '[검사] 새고객');
-  check('딜에 번호가 저장된다', saved && saved.bizno === '555-55-55555', JSON.stringify(saved));
+  check('딜에 번호가 저장된다', saved && saved.bizno === '555-55-55553', JSON.stringify(saved));
 
   suite('식별번호 · 고객사별로 묶어 보기');
   let rows = await s.rows();
@@ -48,11 +50,11 @@ export default async function () {
   suite('식별번호 · 예전 딜에 번호 채우기');
   await s.p.locator('tbody tr').filter({ hasText: '[검사] 번호없는상사' }).last().getByRole('button', { name: '관리' }).click(); await s.t(500);
   check('승인된 딜도 번호가 비어 있으면 채울 수 있다(고객사명은 잠김)', (await s.p.locator('#de-bizno').count()) === 1 && (await s.p.locator('#de-customer').count()) === 0);
-  await s.p.fill('#de-bizno', '666-66-66666');
+  await s.p.fill('#de-bizno', '666-66-66661');
   await s.dialog().getByRole('button', { name: '고치기' }).click().catch(async () => { await s.dialog().locator('button').last().click(); }); await s.t(400);
   await s.dialog().locator('button').last().click(); await s.t(900);
   saved = (await items()).find((x) => x.id === 'd3');
-  check('번호가 저장되고 수정 이력에 남는다', saved.bizno === '666-66-66666' && (saved.edits || []).some((e) => e.changes.some((c) => c.k === '식별번호')), JSON.stringify(saved));
+  check('번호가 저장되고 수정 이력에 남는다', saved.bizno === '666-66-66661' && (saved.edits || []).some((e) => e.changes.some((c) => c.k === '식별번호')), JSON.stringify(saved));
 
   suite('식별번호 · 고객사 추가');
   await s.tab('고객사 진행');
@@ -61,7 +63,7 @@ export default async function () {
   check('딜을 고르면 번호를 가져온다', (await s.p.inputValue('#cu-bizno')) === '444-44-44444' && (await s.p.inputValue('#cu-name')) === '[검사] 묶음시청');
   await s.p.fill('#cu-bizno', '');
   await s.dialog().locator('button').last().click(); await s.t(300);
-  check('번호 없이는 추가할 수 없다', (await s.dialog().locator('.notice').allInnerTexts()).join(' ').includes('10자리를 확인해 주세요'));
+  check('번호 없이는 추가할 수 없다', (await s.dialog().locator('.notice').allInnerTexts()).join(' ').includes('번호 검증식에 맞지 않아요'));
   await s.p.fill('#cu-bizno', '4444444444');
   await s.dialog().locator('button').last().click(); await s.t(400);
   await s.dialog().locator('button').last().click(); await s.t(900);
