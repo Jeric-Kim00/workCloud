@@ -91,7 +91,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .table-scroll td.wrap-cell { white-space: normal; min-width: 220px; }
 /* 칸이 많은 표: 칸 사이 여백을 줄이고, 이름 칸은 줄바꿈해 화면 폭 안에 들어오게 한다. */
 .table-scroll.dense th, .table-scroll.dense td { padding-left: 10px; padding-right: 10px; }
-tr.group-row td { background: var(--color-backgrounds-secondary, #f6f7f9); }
+/* 고객사별 보기의 묶음 줄. 없는 변수를 쓰면 대체값인 밝은 회색이 어두운 화면에도 그대로 나오므로, 화면 모드를 따라가는 변수를 쓴다. */
+tr.group-row td { background: var(--color-bg-light); }
 .table-scroll.dense th:first-child, .table-scroll.dense td:first-child { padding-left: 16px; }
 .table-scroll.dense th:last-child, .table-scroll.dense td:last-child { padding-right: 16px; }
 .table-scroll td.name-cell { white-space: normal; min-width: 140px; word-break: keep-all; }

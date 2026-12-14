@@ -45,6 +45,20 @@ export default async function () {
   check('같은 번호의 딜 두 건이 한 고객사로 묶인다(이름이 달라도)', groups.some((g) => g.includes('식별번호 444-44-44444') && g.includes('딜 2건') && g.includes('Timely AI 3,000만 원') && g.includes('Timely Router 500만 원')), groups.join(' | '));
   check('번호가 없는 예전 딜은 고객사명으로 묶는다', groups.some((g) => g.includes('[검사] 번호없는상사') && g.includes('식별번호 없음')), groups.join(' | '));
   check('묶음 수 = 고객사 수(3)', groups.length === 3, String(groups.length));
+  // 묶음 줄의 글자가 밝은 화면과 어두운 화면 모두에서 읽히는지(명암비 4.5 이상) 본다.
+  const groupContrast = (theme) => s.p.evaluate((th) => {
+    const root = document.documentElement, was = root.getAttribute('data-theme');
+    if (th) root.setAttribute('data-theme', th); else root.removeAttribute('data-theme');
+    const rgb = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const td = document.querySelector('tr.group-row td'), bg = getComputedStyle(td).backgroundColor;
+    const out = [...td.querySelectorAll('span')].map((el) => { const a = lum(getComputedStyle(el).color), b = lum(bg); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
+    if (was === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', was);
+    return { bg, min: Math.min(...out) };
+  }, theme);
+  const gLight = await groupContrast(''), gDark = await groupContrast('dark');
+  check('묶음 줄 글자가 밝은 화면에서 읽힌다', gLight.min >= 4.5, JSON.stringify(gLight));
+  check('묶음 줄 글자가 어두운 화면에서 읽힌다(배경이 화면 모드를 따라간다)', gDark.min >= 4.5 && gDark.bg !== gLight.bg, JSON.stringify(gDark));
   if (process.env.SHOT) await s.p.screenshot({ path: process.env.SHOT, fullPage: true });
 
   suite('식별번호 · 예전 딜에 번호 채우기');
