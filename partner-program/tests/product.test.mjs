@@ -2,7 +2,9 @@
 //  Timely Router는 영업 이관 수수료를 지급하지 않는다(2026-12-14 정함). 두 제품을 함께 계약한 고객사는 Timely AI 계약금액만 정산한다.
 //  2026-12-10~14에는 Router 정산을 문서의 router 아래에 따로 적었다. 그 기록이 있는 고객사는 읽기 전용으로 보여 준다.
 //  잘못 적은 정산 기록은 관리자가 사유를 적어 무효로 하고 다시 기록한다. 무효 기록은 지우지 않고 voided 에 남긴다.
-//  등급 보너스 대상 수금액에는 예전에 적은 Timely Router 수금을 넣지 않는다.
+//  등급 보너스 대상 금액에는 예전에 적은 Timely Router 수금을 넣지 않는다.
+//  본사가 분기마다 적은 Timely Router 실 이용금액은 그 분기가 든 해의 등급 보너스 대상에 들어간다(2026-12-15 정함). 잘못 적은 기록은 무효로 한다.
+//  그해 등급 보너스를 이미 기안했으면 그해의 이용금액 기록은 무효로 할 수 없다(기안이 철회·반려되면 다시 할 수 있다).
 import { open, suite, check } from './lib.mjs';
 
 const at = '2026-11-01T00:00:00.000Z';
@@ -21,11 +23,11 @@ const seed = {
   'partners/u_me/dealReviews/d8': ok,
   'deals/u_me/customers/c8': cust({ name: '[검사] 둘다시청', domain: 'bothcity', dealId: 'd8', contracted: { date: '2026-11-02', domain: 'bothcity', amount: 13000000, at } }),
   'partners/u_me/customerReviews/c8': { spaceDelivered: { date: '2026-11-06', credits: 100, at, by: 'u_me' }, partnerContract: { date: '2026-11-05', amount: 10000000, product: BOTH, at, by: 'u_me' } },
-  // I: 정책이 바뀌기 전에 Timely Router 정산을 따로 적어 둔 고객사(수금 한 건과 그 수수료 지급)
+  // I: 정책이 바뀌기 전에 Timely Router 정산을 따로 적어 둔 고객사(수금 한 건과 그 수수료 지급). 2026년 3분기에 계약해서 3분기 이용금액을 적을 수 있다.
   'deals/u_me/items/d9': deal({ customer: '[검사] 예전둘다', bizno: '666-66-66661', ai: 10000000, router: 3000000 }),
   'partners/u_me/dealReviews/d9': ok,
   'deals/u_me/customers/c9': cust({ name: '[검사] 예전둘다', domain: 'bothold', dealId: 'd9', contracted: { date: '2026-11-02', domain: 'bothold', amount: 13000000, at } }),
-  'partners/u_me/customerReviews/c9': { spaceDelivered: { date: '2026-11-06', credits: 100, at, by: 'u_me' }, partnerContract: { date: '2026-11-05', amount: 10000000, product: BOTH, at, by: 'u_me' },
+  'partners/u_me/customerReviews/c9': { spaceDelivered: { date: '2026-11-06', credits: 100, at, by: 'u_me' }, partnerContract: { date: '2026-08-05', amount: 10000000, product: BOTH, at, by: 'u_me' },
     collections: [{ id: 'a1', date: '2026-11-20', amount: 10000000, at, by: 'u_me' }],
     router: { collections: [{ id: 'r1', billMonth: '2026-11', first: '2026-11', date: '2026-12-05', amount: 1000000, at, by: 'u_me', fee: { date: '2026-12-20', amount: 50000, at, by: 'u_me' } }] } },
 };
@@ -72,8 +74,23 @@ export default async function () {
   suite('등급 보너스 · 예전 Router 수금 제외');
   await s.side('등급 보너스');
   const brow = (await s.rows()).join(' | ');
-  check('대상 수금액에 Timely AI 수금 2,000만 원만 들어간다(예전 Router 수금 100만 원 제외)', brow.includes('20,000,000원') && !brow.includes('21,000,000원'), brow);
-  check('안내에 Router 수금을 넣지 않는다고 적혀 있다', (await s.txt('#app')).includes('Timely Router 수금은 넣지 않아요'));
+  check('대상 금액에 Timely AI 수금 2,000만 원만 들어간다(예전 Router 수금 100만 원 제외)', brow.includes('20,000,000원') && !brow.includes('21,000,000원'), brow);
+  check('안내에 분기별 Router 실 이용금액을 같은 보너스율로 넣는다고 적혀 있다', (await s.txt('#app')).includes('그해 분기별로 적은 Timely Router 실 이용금액') && (await s.txt('#app')).includes('보너스율은 두 제품이 같아요'));
+
+  suite('Timely Router 분기 이용금액 · 등급 보너스 대상');
+  await s.side('고객사 진행'); await s.p.getByText(/^전체 \d+$/).first().click(); await s.t(500);
+  t = await cardText(H);
+  check('두 제품을 함께 계약한 고객사에도 Router 이용금액 상자가 있다', t.includes('Timely Router 이용금액') && t.includes('분기가 끝나면 그 분기의 실 이용금액을 기록해 주세요'), t);
+  await press(I, '분기 이용금액 기록');
+  await s.dialog().getByText('2026년 3분기 (7~9월)', { exact: true }).click(); await s.t(200);
+  await fill({ amount: '4000000', memo: '2026년 3분기 청구서' }); await record(); await confirm();
+  r = await rev('c9');
+  check('분기 금액은 문서 맨 위 routerUsages 에 저장되고 예전 router 칸은 그대로다', r.routerUsages.length === 1 && r.routerUsages[0].amount === 4000000 && r.routerUsages[0].date === '2026-09-30' && r.router.collections.length === 1 && !r.router.routerUsages, JSON.stringify(r));
+  t = await cardText(I);
+  check('Timely AI 정산 상태는 그대로이고 분기 금액이 카드에 보인다', t.includes('본사 처리 대기 · 수수료 지급') && t.includes('2026년 3분기') && t.includes('실 이용금액 합계 4,000,000원 (1개 분기)'), t);
+  await s.side('등급 보너스');
+  const brow2 = (await s.rows()).join(' | ');
+  check('2026년 대상 금액에 3분기 Router 실 이용금액 400만 원이 더해진다(2,400만 원)', brow2.includes('24,000,000원') && !brow2.includes('25,000,000원'), brow2);
 
   suite('정산 기록 무효 · 사유 적고 다시 기록');
   await s.side('고객사 진행'); await s.p.getByText(/^전체 \d+$/).first().click(); await s.t(500);
@@ -110,11 +127,32 @@ export default async function () {
   await fill({ memo: '금액 오기' }); await record(); await confirm();
   r = await rev('c8');
   check('그다음에는 수금을 무효로 할 수 있다', r.collections.length === 0 && r.voided.length === 3, JSON.stringify(r));
+  suite('Router 분기 이용금액 기록 무효');
+  const bonus = (o) => s.store(async (d) => { const db = await window.claude.use('db'); const ref = db.doc('rebateRequests/tb2026_u_me'); if (d.status === 'pending') await ref.set(d); else await ref.update(d); }, o);
+  await bonus({ kind: 'tierBonus', year: 2026, partnerId: 'u_me', company: '한빛아이티', period: '2026년 등급 보너스', decision: '지급', amount: 240000, required: [], proposedAt: '2026-12-15T00:00:00.000Z', status: 'pending' }); await s.t(500);
+  await press(I, '기록 무효');
+  check('무효 창에 대상 기록이 보인다', (await s.dialogText()).includes('Router 이용금액 2026년 3분기 · 4,000,000원'), await s.dialogText());
+  await fill({ memo: '금액을 잘못 적음' }); await record();
+  check('2026년 등급 보너스를 기안한 뒤에는 2026년 기록을 무효로 할 수 없다', (await notice()).includes('2026년 등급 보너스를 이미 기안해서 이 기록은 무효로 할 수 없어요') && (await rev('c9')).routerUsages.length === 1, await notice());
+  await esc();
+  await bonus({ status: 'withdrawn' }); await s.t(500);
+  await press(I, '기록 무효');
+  await record();
+  check('사유 없이는 무효로 할 수 없다', (await rev('c9')).routerUsages.length === 1);
+  await fill({ memo: '금액을 잘못 적음' }); await record(); await confirm();
+  r = await rev('c9');
+  check('보너스 기안이 철회되면 무효로 할 수 있고 voided 에 사유와 함께 남는다', r.routerUsages.length === 0 && r.voided.length === 1 && r.voided[0].kind === 'routerUsage' && r.voided[0].note === '금액을 잘못 적음', JSON.stringify(r));
+  t = await cardText(I);
+  check('카드: 무효로 한 기록이 남고 그 분기를 다시 기록할 수 있다', t.includes('무효로 한 이용금액 기록 1건') && t.includes('금액을 잘못 적음') && !t.includes('무효로 한 기록 1건') && (await I().getByRole('button', { name: '분기 이용금액 기록' }).count()) === 1, t);
+  await s.side('등급 보너스');
+  const brow3 = (await s.rows()).join(' | ');
+  check('무효로 하면 등급 보너스 대상 금액에서도 빠진다(Timely AI 수금 1,000만 원만 남는다)', brow3.includes('10,000,000원') && !brow3.includes('14,000,000원'), brow3);
   await s.nav('파트너 포털'); await s.tab('고객사 진행');
   t = await cardText(H);
   check('파트너 카드: 무효 기록은 보이고 무효 버튼은 없다', t.includes('무효로 한 기록 3건') && !t.includes('수금 무효') && !t.includes('지급 무효'), t);
   t = await cardText(I);
   check('파트너 카드: 예전 Router 정산 기록도 읽을 수 있다', t.includes('정산 · Timely Router') && t.includes('지급 2026-12-20 · 50,000원'), t);
+  check('파트너 카드: 무효로 한 이용금액 기록은 보이고 기록·무효 버튼은 없다', t.includes('무효로 한 이용금액 기록 1건') && (await I().getByRole('button', { name: /분기 이용금액 기록|기록 무효/ }).count()) === 0, t.slice(-420));
   if (process.env.SHOT) await s.p.screenshot({ path: process.env.SHOT, fullPage: true });
   check('콘솔 오류 없음', s.errs.length === 0, s.errs.join(' | '));
   await s.close();

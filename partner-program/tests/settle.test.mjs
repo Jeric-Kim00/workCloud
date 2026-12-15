@@ -2,6 +2,8 @@
 //  Timely AI: 나눠 받아도 수수료는 잔금까지 받은 뒤 한 번 지급(지급 예정일 = 잔금 수금한 달의 다음 달 말일). 최종 금액(계약 − 감액 − 환불)과 그 구간으로 계산.
 //             지급한 뒤 환불하면 줄어든 만큼, 전액 환불이면 전액 돌려받는다.
 //  Timely Router: 영업 이관 수수료를 지급하지 않는다(2026-12-14 정함). 수금도 지급도 기록하지 않고, 그 전에 적은 기록은 읽기만 한다.
+//                 본사가 분기마다 그 분기의 실 이용금액을 적고, 그 금액이 분기 마지막 날 기준으로 판매 실적에 들어간다(2026-12-15 정함).
+//                 분기는 타임리–고객 계약일이 든 분기부터, 이미 끝난 분기만 적을 수 있다.
 import { open, suite, check } from './lib.mjs';
 
 const at = '2026-11-01T00:00:00.000Z';
@@ -151,28 +153,74 @@ export default async function () {
   t = await cardText(F);
   check('계약을 기록한 Router 고객사: 수금 기록 버튼이 생기지 않는다', t.includes('정산 없음') && !t.includes('고객 대금 수금 기록'), t);
   t = await cardText(D);
-  check('Router만 계약한 고객사: 정산 단계 없이 완료', t.includes('완료 · 정산 없음') && t.includes('Timely Router는 영업 이관 수수료를 지급하지 않아서 수금과 수수료를 기록하지 않아요') && !t.includes('남은 수금액') && !t.includes('본사 처리 대기'), t);
+  check('Router만 계약한 고객사: 정산 단계는 없고 이용금액 기록 전', t.includes('Router 이용금액 기록 전') && !t.includes('완료 · 정산 없음') && t.includes('Timely Router는 영업 이관 수수료를 지급하지 않아서 수금과 수수료를 기록하지 않아요') && !t.includes('남은 수금액') && !t.includes('본사 처리 대기'), t);
   check('Router만 계약한 고객사: 수금·환불·지급 버튼이 없다', (await D().getByRole('button', { name: /수금|환불|수수료 지급|무효/ }).count()) === 0);
   t = await cardText(E);
   check('예전에 적은 Router 수금과 지급은 그대로 보인다', t.includes('정책이 바뀌기 전에 적은 기록') && t.includes('Timely Router · 수수료 없음') && t.includes('지급 2026-12-28 · 25,000원') && t.includes('지급한 수수료 25,000원'), t);
-  check('예전 Router 기록: 지급 대기로 세지 않는다', t.includes('완료 · 정산 없음') && !t.includes('본사 처리 대기') && !t.includes('지급 예정') && !t.includes('예상 25,000원'), t);
+  check('예전 Router 기록: 지급 대기로 세지 않는다', t.includes('Router 이용금액 기록 전') && !t.includes('본사 처리 대기') && !t.includes('지급 예정') && !t.includes('예상 25,000원'), t);
   check('예전 Router 기록: 기록·무효 버튼이 없다', (await E().getByRole('button', { name: /수금|환불|수수료 지급|무효/ }).count()) === 0);
+
+  suite('Timely Router · 분기별 실 이용금액 기록');
+  const kst = new Date(Date.now() + 9 * 3600000), nowQ = kst.getUTCFullYear() + '년 ' + Math.ceil((kst.getUTCMonth() + 1) / 3) + '분기';   // 아직 끝나지 않은 이번 분기
+  const pick = async (label) => { await s.dialog().getByText(label, { exact: true }).click(); await s.t(200); };
+  t = await cardText(D);
+  check('Router 고객사 카드에 이용금액 상자와 분기 기록 버튼이 있다', t.includes('Timely Router 이용금액') && t.includes('분기가 끝나면 그 분기의 실 이용금액을 기록해 주세요') && (await D().getByRole('button', { name: '분기 이용금액 기록' }).count()) === 1, t);
+  check('계약 전인 고객사에는 이용금액 상자가 없다', !(await cardText(A)).includes('Timely Router 이용금액'));
+  t = await cardText(F);
+  check('이번 분기에 계약한 고객사: 끝난 분기가 없어 기록 버튼이 없고 언제부터 되는지 알려 준다', t.includes('지금 기록할 수 있는 분기가 없어요. ' + nowQ + ' 이용금액은 분기가 끝난 뒤') && (await F().getByRole('button', { name: '분기 이용금액 기록' }).count()) === 0, t);
+  await press(D, '분기 이용금액 기록');
+  dt = await s.dialogText();
+  check('기록 창: 수수료가 없고 실적·보너스에 들어간다고 알린다, 딜의 예상 이용금액이 보인다', dt.includes('영업 이관 수수료는 지급하지 않고') && dt.includes('등급 판매 실적과 등급 보너스 대상') && dt.includes('예상 이용금액은 6,000,000원'), dt);
+  check('고를 수 있는 분기: 계약일(2026-06-05)이 든 2분기부터 끝난 분기까지', dt.includes('2026년 2분기 (4~6월)') && dt.includes('2026년 3분기 (7~9월)') && !dt.includes('2026년 1분기') && !dt.includes(nowQ + ' ('), dt);
+  await pick('2026년 3분기 (7~9월)');
+  await fill({ amount: '9000000' }); await record();
+  check('산정 근거 없이는 기록할 수 없다', (await notice()).includes('산정 근거') && !(await rev('c4')).routerUsages, await notice());
+  await fill({ memo: '2026년 3분기 청구서 합계' }); await record();
+  dt = await s.dialogText();
+  check('확인 팝업: 수수료 없음, 분기 마지막 날부터 판매 실적과 2026년 등급 보너스 대상', dt.includes('9,000,000원') && dt.includes('영업 이관 수수료 없음') && dt.includes('2026-09-30부터 12개월 동안 판매 실적 · 2026년 등급 보너스 대상'), dt);
+  await confirm();
+  r = await rev('c4');
+  check('분기 금액이 routerUsages 에 쌓인다(기준일은 분기 마지막 날, 수금·지급 기록은 생기지 않는다)', r.routerUsages.length === 1 && r.routerUsages[0].amount === 9000000 && r.routerUsages[0].year === 2026 && r.routerUsages[0].q === 3 && r.routerUsages[0].date === '2026-09-30' && !r.routerUsage && !r.collections && !r.fee, JSON.stringify(r));
+  t = await cardText(D);
+  check('카드: 1개 분기 기록, 분기와 금액과 기준일이 보이고 무효 버튼이 생긴다', t.includes('Router 이용금액 1개 분기 기록') && t.includes('실 이용금액 합계 9,000,000원 (1개 분기)') && t.includes('2026년 3분기') && t.includes('2026-09-30') && t.includes('영업 이관 수수료 없음')
+    && (await D().getByRole('button', { name: '기록 무효' }).count()) === 1, t);
+  await press(D, '분기 이용금액 기록');
+  dt = await s.dialogText();
+  check('이미 적은 분기는 다시 고를 수 없다', !dt.includes('2026년 3분기 (7~9월)') && dt.includes('2026년 2분기 (4~6월)'), dt);
+  await pick('2026년 2분기 (4~6월)');
+  await fill({ amount: '1000000', memo: '2026년 2분기 청구서 합계' }); await record(); await confirm();
+  r = await rev('c4');
+  t = await cardText(D);
+  check('분기를 더 적으면 합계가 늘어난다(2개 분기, 1,000만 원)', r.routerUsages.length === 2 && t.includes('Router 이용금액 2개 분기 기록') && t.includes('실 이용금액 합계 10,000,000원 (2개 분기)') && (await D().getByRole('button', { name: '기록 무효' }).count()) === 2, t);
 
   suite('결정 기록과 다른 화면');
   const lg = await logs();
+  check('결정 기록에 Router 분기 이용금액 기록이 근거와 함께 남는다', lg.some((x) => x.type === 'routerUsage' && x.result === 'Router 이용금액 기록 · 2026년 3분기 · 9,000,000원 · 영업 이관 수수료 없음' && x.reason.includes('청구서')), JSON.stringify(lg.filter((x) => x.type === 'routerUsage')));
   check('수금 결정 기록에 잔금 여부가 남는다', lg.some((x) => x.type === 'collected' && x.result.includes('잔금 수금 완료 · 수수료 지급 예정일 2027-02-28')), lg.filter((x) => x.type === 'collected').map((x) => x.result).join(' | '));
   check('Router 수금·지급 기록은 새로 생기지 않는다', !lg.some((x) => /청구분/.test(x.result || '') || / · Timely Router$/.test(x.target || '')), lg.map((x) => x.result).join(' | '));
   await s.side('딜 검토'); await s.p.getByText('전체', { exact: true }).first().click(); await s.t(400);
   await s.p.locator('tbody tr').filter({ hasText: '[검사] 계약전기업' }).first().click(); await s.t(600);
   dt = await s.dialogText();
   check('딜 검토: Router 금액 옆에 수수료 없음, 신규 고객 안내는 없다', dt.includes('식별번호 222-22-22227') && dt.includes('수수료 없음') && !dt.includes('이미 Timely Router 수금이 있는 고객사예요') && !dt.includes('5%'), dt);
+  check('딜 검토: 분기 기록 전인 Router 금액은 예상 이용금액이라고 적혀 있다', dt.includes('200만 원 · 수수료 없음 · 예상 이용금액'), dt);
+  await s.p.keyboard.press('Escape'); await s.t(300);
+  const drow = (await s.rows()).filter((x) => x.includes('[검사] 라우터대학') && !x.includes('산학협력단')).join(' | ');
+  check('딜 표: 분기 금액을 적은 딜의 Router 금액은 지금까지의 실 이용금액 1,000만 원으로 보인다', drow.includes('1,000만 원') && drow.includes('실 이용금액 · 2개 분기'), drow);
+  await s.p.locator('tbody tr').filter({ hasText: '[검사] 라우터대학' }).first().click(); await s.t(600);
+  dt = await s.dialogText();
+  check('딜 검토: 분기 금액을 적은 딜에는 기록한 분기와 딜 등록 예상 금액이 함께 보인다', dt.includes('1,000만 원 · 수수료 없음 · 실 이용금액 (2개 분기 기록 · 2026년 3분기까지 · 딜 등록 예상 600만 원)'), dt);
   await s.p.keyboard.press('Escape'); await s.t(300);
   await s.nav('파트너 포털'); await s.t(400);
   const dash = (await s.txt('#app')).replace(/\s+/g, ' ');
-  check('판매 실적은 Timely AI 계약금액만 센다(Router 딜 800만 원 제외)', dash.includes('7,000만 원') && !dash.includes('7,800만 원'), dash.slice(0, 700));
+  check('판매 실적 = Timely AI 계약금액 7,000만 원 + 분기별 Router 실 이용금액 1,000만 원(기록 전인 Router 딜 200만 원은 제외)', dash.includes('8,000만 원') && !dash.includes('8,200만 원') && !dash.includes('7,600만 원'), dash.slice(0, 700));
+  check('대시보드에 Router 실 이용금액이 얼마 들어갔는지 보인다', dash.includes('Router 실 이용금액 1,000만 원 포함'), dash.slice(0, 700));
   await s.tab('고객사 진행');
   t = await cardText(A);
   check('파트너 카드: 정산 내역이 보이고 기록 버튼은 없다', t.includes('고객 요청으로 일부 환불') && t.includes('돌려줘야 하는 금액') && !t.includes('수금 추가 기록') && !t.includes('환불·감액 기록'), t);
+  t = await cardText(D);
+  check('파트너 카드: 분기별 Router 이용금액은 보이고 기록·무효 버튼은 없다', t.includes('2026년 3분기') && t.includes('9,000,000원') && t.includes('2026년 3분기 청구서 합계') && (await D().getByRole('button', { name: /분기 이용금액 기록|기록 무효/ }).count()) === 0, t);
+  t = await cardText(E);
+  check('파트너 카드: 기록 전에는 본사가 분기마다 적는다고 안내한다', t.includes('본사가 분기마다 실 이용금액을 집계해 여기에 적어요') && !t.includes('분기 이용금액 기록'), t);
   check('콘솔 오류 없음', s.errs.length === 0, s.errs.join(' | '));
   await s.close();
 }

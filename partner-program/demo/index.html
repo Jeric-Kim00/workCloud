@@ -271,14 +271,16 @@ ol.lms-list { list-style: decimal; }
   ];
   // 수수료 구간(딜 1건의 Timely AI 계약금액). 2026-12-07부터 모든 파트너에게 같은 고정 요율을 쓴다. 10억 원 이상은 항상 별도 협의.
   // 등급에 따른 차등은 딜 요율이 아니라 연간 등급 보너스(연간 수금액 × 비율, 연 1회 지급)로 둔다.
-  // Timely Router는 영업 이관 수수료를 지급하지 않는다(2026-12-14 정함). 파트너는 딜을 등록해 보호만 받는다.
-  // 딜에는 "첫 6개월 예상 이용금액"을 넣는다. 그 전(신규 고객의 첫 6개월 수금액에 5%)에 적은 Router 정산 기록은 지우지 않고 읽기만 한다.
+  // Timely Router는 영업 이관 수수료를 지급하지 않는다(2026-12-14 정함). 파트너는 딜을 등록해 보호를 받는다.
+  // 딜에는 "계약기간 전체 예상 이용금액"을 넣는다(2026-12-15 정함. 그 전에 등록한 딜에는 첫 6개월 예상 이용금액이 적혀 있다).
+  // 계약한 뒤에는 본사가 분기마다 그 분기의 실 이용금액을 고객사 진행에 적는다(routerUsages, 2026-12-15 정함).
+  // 적은 금액은 그 분기 마지막 날 기준으로 등급 판매 실적과 등급 보너스 대상에 들어간다. 보너스율은 Timely AI와 같다. 후불이라 환불은 없다.
+  // 2026-12-14 전(신규 고객의 첫 6개월 수금액에 5%)에 적은 Router 정산 기록은 지우지 않고 읽기만 한다.
   var BAND_LABELS = ['5천만 원 미만', '5천만 원 이상 ~ 2억 원 미만', '2억 원 이상 ~ 5억 원 미만', '5억 원 이상 ~ 10억 원 미만'];
   var BAND_MIN = [0, 50000000, 200000000, 500000000];
   var FIXED_AI_RATES = [5, 8, 12, 15];
   var TIER_BONUS = { Registered: 0, Advanced: 1, Premier: 2 };   // 연간 등급 보너스율(%)
-  var ROUTER_MONTHS = 6;   // 딜에 넣는 Timely Router 금액의 기준 기간(첫 유료 청구월부터 몇 개월의 예상 이용금액인지)
-  var ROUTER_AMOUNT_LABEL = 'Timely Router 첫 ' + ROUTER_MONTHS + '개월 예상 이용금액';
+  var ROUTER_AMOUNT_LABEL = 'Timely Router 계약기간 전체 예상 이용금액';   // 딜에 넣는 Timely Router 금액
   var DEFAULT_PRICING = { aiRates: FIXED_AI_RATES };
   // 예전에 파트너별로 저장해 둔 비율(partner.pricing.aiRates, partner.pricing.routerRate)은 쓰지 않는다.
   // KT는 별도 트랙으로 운영한다(파트너 문서의 track: 'kt'). 수수료율 표를 적용하지 않고 별도 계약 조건을 따른다.
@@ -520,6 +522,11 @@ ol.lms-list { list-style: decimal; }
     }).join('\n');
   }
   // 본사가 '합산'으로 판단한 딜끼리 Timely AI 금액을 합쳐 수수료 구간을 정한다.
+  // 딜의 Timely Router 금액에 붙이는 설명: 본사가 분기 이용금액을 적기 전에는 예상 이용금액, 적은 뒤에는 지금까지 적은 실 이용금액 합계
+  function routerNote(d) {
+    return d.routerActual ? ' · 실 이용금액 (' + d.routerActual.count + ' 기록 · ' + d.routerActual.last + '까지 · 딜 등록 예상 ' + won(d.routerEstimate) + ')'
+      : ' · 예상 이용금액' + (d.routerRegistered != null ? regNote(d) : '');
+  }
   function regNote(d) { return d.aiRegistered != null || d.routerRegistered != null ? ' · 타임리–고객 계약금액 기준 (딜 등록 금액 ' + won(d.aiRegistered != null ? d.aiRegistered : d.routerRegistered) + ')' : ''; }
   function dealBrief(d) { return productLabel(d) + ' ' + won((Number(d.ai) || 0) + (Number(d.router) || 0)) + ' · ' + dealStatus(d).text; }
   // 고객사에 연결할 수 있는 딜: 닫히거나 반려되지 않았고, 다른 고객사에 연결되지 않은 딜
@@ -533,6 +540,7 @@ ol.lms-list { list-style: decimal; }
   }
   // customers(고객사 진행, hq 포함)를 넘기면 딜에 연결된 고객사를 붙인다. 연결된 고객사에 본사가 ⑤ 타임리–고객 계약을 기록했으면
   // 그 딜은 계약 완료로 보고(계약일 기준), 한 제품만 있는 딜은 금액도 실제 계약금액으로 본다. 딜 문서는 바꾸지 않는다.
+  // 본사가 Timely Router 분기 이용금액을 적었으면(routerUsages) 딜의 Router 금액을 지금까지 적은 금액의 합계로 본다.
   function enrichDeals(deals, reviews, pricing, customers) {
     pricing = pricing || DEFAULT_PRICING;
     var byId = {}, linkOf = dealLinks(customers);
@@ -548,6 +556,11 @@ ol.lms-list { list-style: decimal; }
           x.contractConfirmed = true; x.stageRaw = d.stage; x.stage = '계약 완료'; x.closedAt = k.date || k.at || d.closedAt;
           if (amt && ai && !ro) { x.aiRegistered = ai; x.ai = amt; }
           else if (amt && ro && !ai) { x.routerRegistered = ro; x.router = amt; }
+          var us = routerUsagesOf(c);   // 분기마다 적은 실 이용금액(routerEstimate: 딜에 적은 예상 이용금액)
+          if (us.length) {
+            x.routerEstimate = ro; x.router = us.reduce(function (a, u) { return a + (Number(u.amount) || 0); }, 0);
+            x.routerActual = { amount: x.router, count: usageCount(us), last: us[us.length - 1].label, items: us.map(function (u) { return { date: u.date, amount: Number(u.amount) || 0 }; }) };
+          }
         } else if (!k && d.stage === '계약 완료' && !dealOut(d)) x.contractPending = true;   // 연결한 고객사의 계약 기록 전: 실적에 넣지 않는다
       }
       byId[d.id] = x;
@@ -610,14 +623,18 @@ ol.lms-list { list-style: decimal; }
   // 판매 실적(sales)은 최근 12개월 것만 더한다. 기준일은 계약 완료로 바꾼 날이고, 그 기록이 없는 예전 딜은 마지막 수정일·등록일을 쓴다.
   function dealClosedOn(d) { return shortDate(d.closedAt || d.updatedAt || d.createdAt); }
   function metrics(deals) {
-    function amt(d) { return Number(d.ai) || 0; }   // 판매 실적은 Timely AI 계약금액만 센다. 수수료를 지급하지 않는 Timely Router 금액은 넣지 않는다(2026-12-14 정함).
+    // 판매 실적 = Timely AI 계약금액(계약 완료일 기준) + Timely Router 분기별 실 이용금액(그 분기 마지막 날 기준). 2026-12-15 정함.
+    // 딜에 적은 Router 예상 이용금액은 실적이 아니다. 본사가 분기 실 이용금액을 적은 것만 넣는다.
+    function amt(d) { return Number(d.ai) || 0; }
     function sum(list) { return list.reduce(function (a, d) { return a + amt(d); }, 0); }
+    function router(list, since) { return list.reduce(function (a, d) { return a + (d.routerActual ? d.routerActual.items.reduce(function (t, u) { return t + (!since || String(u.date || '') >= since ? u.amount : 0); }, 0) : 0); }, 0); }
     var live = deals.filter(function (d) { return d.review.status !== '반려' && !dealOut(d); });
     var done = live.filter(function (d) { return d.stage === '계약 완료'; });
     var closed = done.filter(function (d) { return !!d.review.approvedAt && !d.contractPending; });
     var from = yearAgo(), recent = closed.filter(function (d) { return dealClosedOn(d) >= from; });
     return {
-      sales: sum(recent), salesAll: sum(closed), closed: closed.length, closedRecent: recent.length,
+      sales: sum(recent) + router(closed, from), salesAll: sum(closed) + router(closed), closed: closed.length, closedRecent: recent.length,
+      salesRouter: router(closed, from),   // 최근 12개월 실적 가운데 Timely Router 실 이용금액
       open: live.length - closed.length,
       waiting: done.length - closed.length,   // 계약 완료로 표시했지만 본사 승인 전이거나, 연결한 고객사의 계약 기록 전이라 실적에 넣지 않은 딜
       waitingContract: done.filter(function (d) { return d.contractPending; }).length,
@@ -678,7 +695,8 @@ ol.lms-list { list-style: decimal; }
         d.univState ? h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, UNIV_STATE[d.univState]) : null),
       h(T.TD, { key: 'product' }, d.ai && d.router ? h(F, null, h('div', null, 'Timely AI'), h('div', null, 'Timely Router')) : productLabel(d)),   // 두 제품이면 두 줄로 적어 칸을 좁힌다
       h(T.TD, { key: 'ai' }, h('span', { className: 'num' }, d.ai ? won(d.ai) + ' · ' + rateLabel(d) : '-')),
-      h(T.TD, { key: 'router' }, h('span', { className: 'num' }, d.router ? won(d.router) : '-')),
+      h(T.TD, { key: 'router' }, h('span', { className: 'num' }, d.router ? won(d.router) : '-'),
+        d.router ? h('div', { className: 'body-sm-regular muted', style: { whiteSpace: 'nowrap' } }, d.routerActual ? '실 이용금액 · ' + d.routerActual.count : '예상') : null),
       h(T.TD, { key: 'merge' }, d.mergeLabel)];
   }
   function dealProtectCell(d) {
@@ -721,7 +739,7 @@ ol.lms-list { list-style: decimal; }
     return h(DataTable, { cols: ['Timely AI 딜 계약금액', '수수료율'], rows: BAND_LABELS.map(function (label, i) {
       return h('tr', { key: label }, h(T.TD, null, label), h(T.TD, null, h('span', { className: 'num' }, pr.aiRates[i] + '%')));
     }).concat([h('tr', { key: 'over' }, h(T.TD, null, '10억 원 이상'), h(T.TD, null, '별도 협의'))],
-      props.aiOnly ? [] : [h('tr', { key: 'router' }, h(T.TD, null, 'Timely Router'), h(T.TD, null, '수수료 없음 · 딜 등록과 보호만'))]) });
+      props.aiOnly ? [] : [h('tr', { key: 'router' }, h(T.TD, null, 'Timely Router'), h(T.TD, null, '수수료 없음 · 실 이용금액을 등급 실적·보너스에 반영'))]) });
   }
 
   function Unavailable(props) {
@@ -1277,11 +1295,11 @@ ol.lms-list { list-style: decimal; }
       ['가입비가 있나요?', '가입비는 없어요.'],
       ['고객과의 계약은 누가 맺나요?', '타임리가 고객과 직접 계약하고 대금을 받아요. 파트너는 영업한 고객을 딜로 등록하고, 계약 단계가 되면 타임리에 계약 이관을 요청해요.'],
       ['수수료는 언제 받나요?', '타임리가 고객 대금을 수금한 뒤, 수금액에 수수료율을 적용해 영업 이관 수수료를 지급해요. Timely AI는 잔금까지 받은 달의 다음 달 말일에 한 번 지급해요. Timely Router는 영업 이관 수수료를 지급하지 않아요. 진행 상황은 파트너 포털의 고객사 진행에서 볼 수 있어요.'],
-      ['수수료율은 어떻게 정해지나요?', 'Timely AI는 딜 규모에 따라 정해진 수수료율을 모든 파트너에게 똑같이 적용해요. 수수료율표는 승인 뒤 파트너 포털에서 볼 수 있어요. Timely Router는 딜 등록과 보호만 하고 수수료는 지급하지 않아요. 같은 고객의 딜을 합산해 구간을 정할지는 본사가 판단해요.'],
+      ['수수료율은 어떻게 정해지나요?', 'Timely AI는 딜 규모에 따라 정해진 수수료율을 모든 파트너에게 똑같이 적용해요. 수수료율표는 승인 뒤 파트너 포털에서 볼 수 있어요. Timely Router는 영업 이관 수수료를 지급하지 않아요. 대신 실 이용금액을 분기마다 집계해 등급 판매 실적과 연간 등급 보너스에 반영해요. 같은 고객의 딜을 합산해 구간을 정할지는 본사가 판단해요.'],
       ['등급이 오르면 수수료가 달라지나요?', '딜 수수료율은 등급과 상관없이 같아요. 대신 Advanced와 Premier 등급은 Timely AI 연간 수금액에 따라 등급 보너스를 연 1회 받아요.'],
       ['리베이트가 있나요?', '정해진 비율은 없어요. 본사가 판매 실적 같은 정량 지표와 공동 영업 참여, 레퍼런스 확보 같은 정성 평가를 함께 보고 결정해요. 결과는 파트너 포털에서 확인할 수 있어요.'],
       ['공공기관·공기업 사업도 파트너로 할 수 있나요?', '네. 같은 프로그램과 같은 기준으로 공공기관·공기업 딜을 등록할 수 있어요. 공공 조달처럼 파트너가 계약 주체여야만 하는 사업은 본사 사전 승인을 받아 재판매 방식으로 진행해요.'],
-      ['등급은 언제 바뀌나요?', '최근 12개월 판매 실적(Timely AI 계약금액)과 인증 인력, 고객 레퍼런스를 기준으로 해요. 승급은 분기마다 판단하고, 요건을 채우지 못하면 분기를 기다리지 않고 등급이 내려갈 수 있어요.']
+      ['등급은 언제 바뀌나요?', '최근 12개월 판매 실적(Timely AI 계약금액과 Timely Router 실 이용금액)과 인증 인력, 고객 레퍼런스를 기준으로 해요. 승급은 분기마다 판단하고, 요건을 채우지 못하면 분기를 기다리지 않고 등급이 내려갈 수 있어요.']
     ];
     return h(F, null,
       h('section', { className: 'hero' }, h('div', { className: 'wrap stack', style: { gap: 24 } },
@@ -1311,7 +1329,7 @@ ol.lms-list { list-style: decimal; }
 
       h('section', { className: 'section' }, h('div', { className: 'wrap stack', style: { gap: 24 } },
         h('div', { className: 'stack-s' }, P('body-md-bold eyebrow', '파트너 등급'), h('h2', { className: 'head-lg title', style: { margin: 0 } }, '실적에 따라 성장하는 3단계 등급'),
-          P('body-lg-regular muted lead', '판매 실적은 최근 12개월 Timely AI 누적 계약금액으로 산정해요. 승급은 분기마다 판단하고, 요건을 채우지 못하면 수시로 조정해요. 딜 수수료율은 등급과 상관없이 같고, 등급이 오르면 연간 등급 보너스와 수수료 외 혜택이 늘어나요.')),
+          P('body-lg-regular muted lead', '판매 실적은 최근 12개월의 Timely AI 계약금액과, 분기마다 집계한 Timely Router 실 이용금액을 더해 산정해요. 승급은 분기마다 판단하고, 요건을 채우지 못하면 수시로 조정해요. 딜 수수료율은 등급과 상관없이 같고, 등급이 오르면 연간 등급 보너스와 수수료 외 혜택이 늘어나요.')),
         h('div', { className: 'grid' }, TIERS.map(function (t, i) {
           var perks = [
             ['딜 규모별 영업 이관 수수료', '딜 등록·보호, 파트너 포털', '온라인 교육·세일즈 키트', '고객 시연용 데모 환경'],
@@ -1787,7 +1805,7 @@ ol.lms-list { list-style: decimal; }
           'Registered 등급 요건은 세일즈 인증 1명이에요. 교육·자료 탭에서 「Timely 세일즈 기초」 과정을 마치면 인증돼요.',
           h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { setTab('교육·자료'); } }, '교육 바로가기')))) : null,
         h('div', { className: 'kpis' },
-          Kpi('판매 실적 (최근 12개월)', won(m.sales), '승인된 계약 완료 딜 ' + m.closedRecent + '건'), Kpi('진행 중 딜', m.open + '건'),
+          Kpi('판매 실적 (최근 12개월)', won(m.sales), '승인된 계약 완료 딜 ' + m.closedRecent + '건' + (m.salesRouter ? ' · Router 실 이용금액 ' + won(m.salesRouter) + ' 포함' : '')), Kpi('진행 중 딜', m.open + '건'),
           Kpi('예상 수수료 합계', won(m.fee), '승인된 계약 완료 딜 기준' + (m.feeUnknown ? ' · 별도 협의 ' + m.feeUnknown + '건 제외' : '')), Kpi('지급받은 수수료', won(feePaidSum), '본사 지급 기록 기준' + (feeDueCount ? ' · 지급 예정 ' + feeDueCount + '건' : '') + (feeClawOpen ? ' · 회수 대상 ' + won(feeClawOpen) : '')), Kpi('현재 등급', partner.tier || 'Registered')),
         m.waiting ? h(Notice, { title: (m.waitingContract ? '본사 확인을 기다리는 계약 완료 딜이 ' : '본사 승인을 기다리는 계약 완료 딜이 ') + m.waiting + '건 있어요' },
           m.waitingContract ? '계약 완료로 표시했지만 본사가 아직 승인하지 않았거나, 연결한 고객사의 타임리–고객 계약이 기록되지 않은 딜은 판매 실적과 예상 수수료에 넣지 않아요. 승인되고 계약이 기록되면 반영돼요.'
@@ -1836,16 +1854,16 @@ ol.lms-list { list-style: decimal; }
           ['최근 수정', a.infoUpdatedAt ? shortDate(a.infoUpdatedAt) + (a.infoUpdatedBy === 'hq' ? ' · 본사에서 수정' : '') : '수정한 적 없음']].concat(isKt(partner) ? [['프로그램 트랙', 'KT 별도 트랙']] : [])
           .map(function (kv) { return h(F, { key: kv[0] }, h('dt', null, kv[0]), h('dd', null, kv[1] || '-')); }))),
         frozen ? h(Notice, { kind: 'warn', title: '공식 파트너 배지를 쓸 수 없어요' }, '파트너 자격이 ' + STANDING[standing][0] + ' 상태라 배지를 내려받거나 새로 쓸 수 없어요.') : h(PartnerBadgeBox, { tier: partner.tier || 'Registered' }),
-        h('div', { className: 'stack-s' }, P('head-sm-bold', '수수료율과 등급 보너스'), P('body-md-regular muted', isKt(partner) ? 'KT는 별도 트랙으로 운영해서 아래 수수료율 표를 적용하지 않아요. 수수료는 별도 계약 조건을 따라요.' : '영업 이관 수수료율은 모든 파트너에게 같은 고정 요율이에요. 타임리가 고객 대금을 받은 뒤 수금액에 적용해요. 같은 고객의 딜을 합산할지는 본사가 판단해요. Timely Router는 딜 등록과 보호만 하고 영업 이관 수수료는 지급하지 않아요.')),
+        h('div', { className: 'stack-s' }, P('head-sm-bold', '수수료율과 등급 보너스'), P('body-md-regular muted', isKt(partner) ? 'KT는 별도 트랙으로 운영해서 아래 수수료율 표를 적용하지 않아요. 수수료는 별도 계약 조건을 따라요.' : '영업 이관 수수료율은 모든 파트너에게 같은 고정 요율이에요. 타임리가 고객 대금을 받은 뒤 수금액에 적용해요. 같은 고객의 딜을 합산할지는 본사가 판단해요. Timely Router는 영업 이관 수수료를 지급하지 않아요. 분기마다 집계한 실 이용금액은 등급 판매 실적과 등급 보너스에 들어가요.')),
         isKt(partner) ? h(Notice, { title: 'KT 별도 트랙 파트너예요' }, '딜 규모별 수수료율 표를 적용하지 않아요. 조건은 본사 담당자에게 확인해 주세요.')
           : h('div', { style: { maxWidth: 560 } }, h(PricingTable, { pricing: pricingOf(partner) })),
-        standing === 'terminated' ? null : h(Notice, { title: '연간 등급 보너스' }, (TIER_BONUS[partner.tier] ? '지금 ' + partner.tier + ' 등급이라 Timely AI 연간 수금액의 ' + TIER_BONUS[partner.tier] + '%를 연 1회 더 받아요.' : '지금 등급(' + (partner.tier || 'Registered') + ')에는 등급 보너스가 없어요.') +
+        standing === 'terminated' ? null : h(Notice, { title: '연간 등급 보너스' }, (TIER_BONUS[partner.tier] ? '지금 ' + partner.tier + ' 등급이라 Timely AI 연간 수금액과 그해 Timely Router 실 이용금액의 ' + TIER_BONUS[partner.tier] + '%를 연 1회 더 받아요.' : '지금 등급(' + (partner.tier || 'Registered') + ')에는 등급 보너스가 없어요.') +
           ' 등급별 보너스율은 ' + tierBonusText() + '이고, 딜 수수료율은 등급과 상관없이 같아요. 보너스는 그해 12월 31일의 등급으로 계산하고, 대상 기간과 대상 금액 같은 세부 기준은 정하는 중이에요.' +
-          (function () {   // 세부 기준이 정해지기 전의 어림값: 최근 12개월에 본사가 기록한 수금액 × 지금 등급의 보너스율
+          (function () {   // 세부 기준이 정해지기 전의 어림값: 최근 12개월에 본사가 기록한 수금액과 분기별 Router 실 이용금액 × 지금 등급의 보너스율
             var rate = TIER_BONUS[partner.tier] || 0, from = yearAgo();
             if (!rate) return '';
             var got = custRevQ.rows.reduce(function (a, r) { return a + collectedItems({ hq: r }).reduce(function (t, it) { return t + (String(it.date || '') >= from ? it.amount : 0); }, 0); }, 0);
-            return ' 최근 12개월 Timely AI 수금액 ' + won(got) + '으로 어림하면 ' + won(Math.round(got * rate / 100)) + '이에요(확정 금액이 아니에요).';
+            return ' 최근 12개월 Timely AI 수금액과 Timely Router 실 이용금액 ' + won(got) + '으로 어림하면 ' + won(Math.round(got * rate / 100)) + '이에요(확정 금액이 아니에요).';
           })()),
         auth.user ? h(StaffAccountBox, { uid: uid, user: auth.user, partner: true }) : null,
         auth.user ? h(PasswordBox, { uid: uid }) : null);
@@ -1918,19 +1936,19 @@ ol.lms-list { list-style: decimal; }
           ['tip', '꼭 기억할 점', '고객 계약의 주체는 타임리예요. 파트너는 고객에게 대금을 받지 않고, 타임리에게 수수료를 받아요.'],
           ['check', { q: '고객과 계약을 맺는 주체는 누구인가요?', o: ['파트너', '타임리', '고객이 고른 쪽'], a: 1, why: '타임리가 고객과 총계약을 맺고 대금을 받아요. 파트너는 영업한 고객의 계약을 타임리에 이관해요.' }]] },
         { id: 'l2', title: '등급과 혜택', minutes: 6, blocks: [
-          ['p', '등급은 3단계예요. 최근 12개월 누적 계약금액(판매 실적), 인증 인력, 고객 레퍼런스를 기준으로 해요. 승급은 분기마다 판단하고, 요건을 채우지 못하면 분기를 기다리지 않고 등급이 내려갈 수 있어요.'],
+          ['p', '등급은 3단계예요. 최근 12개월 판매 실적, 인증 인력, 고객 레퍼런스를 기준으로 해요. 승급은 분기마다 판단하고, 요건을 채우지 못하면 분기를 기다리지 않고 등급이 내려갈 수 있어요.'],
           ['table', ['등급', '판매 실적', '인증 인력', '고객 레퍼런스'], LMS_TIER_ROWS],
           ['h', '등급별 혜택'],
           ['ul', ['Registered: 딜 규모별 영업 이관 수수료, 딜 등록·보호, 파트너 포털, 온라인 교육·세일즈 키트, 고객 시연용 데모 환경', 'Advanced: Registered 혜택 전체에 연간 등급 보너스, 공동 영업(요청 시), PoC 크레딧, 파트너 디렉터리 등재가 더해져요.', 'Premier: Advanced 혜택 전체에 더 높은 연간 등급 보너스, 전담 파트너 매니저, 공동 사업계획·공동 마케팅(MDF), 신기능 사전 공개·로드맵 공유가 더해져요.']],
-          ['p', '판매 실적에는 Timely AI 계약금액만 넣어요. Timely Router 금액은 넣지 않아요. 인증 인력은 이 교육 화면에서 인증 과정을 수료한 수강생 수로 세요.'],
+          ['p', '판매 실적에는 Timely AI 계약금액과 Timely Router 실 이용금액을 넣어요. Timely Router 금액은 본사가 분기마다 집계해 적고, 그 분기 마지막 날 기준으로 들어가요. 인증 인력은 이 교육 화면에서 인증 과정을 수료한 수강생 수로 세요.'],
           ['tip', '딜 수수료율은 등급과 상관없이 같아요', '등급이 올라도 딜 수수료율은 그대로예요. 대신 Advanced와 Premier 등급은 Timely AI 연간 수금액에 따라 등급 보너스를 연 1회 받고, 수수료 외 혜택이 늘어나요.']] },
         { id: 'l3', title: '수수료와 리베이트', minutes: 6, blocks: [
           ['p', '영업 이관 수수료는 타임리가 고객 대금을 수금한 뒤, 수금액에 수수료율을 적용해 지급해요.'],
-          ['ul', ['Timely AI: 고객이 대금을 나눠 내도 수수료는 잔금까지 들어온 뒤 한 번에 지급해요. 지급일은 잔금을 수금한 달의 다음 달 말일이에요.', 'Timely Router: 영업 이관 수수료를 지급하지 않아서 정산 기록이 없어요.', '환불·감액: 계약금액이 줄면 최종 금액과 그 구간의 수수료율로 다시 계산해요. 이미 받은 수수료가 있으면 줄어든 만큼, 전액 환불이면 전액을 타임리에 돌려줘요.', '두 제품을 함께 계약한 고객사는 Timely AI 계약금액만 정산해요.']],
+          ['ul', ['Timely AI: 고객이 대금을 나눠 내도 수수료는 잔금까지 들어온 뒤 한 번에 지급해요. 지급일은 잔금을 수금한 달의 다음 달 말일이에요.', 'Timely Router: 영업 이관 수수료는 없어요. 본사가 분기마다 그 분기의 실 이용금액을 고객사 진행에 적어요.', '환불·감액: 계약금액이 줄면 최종 금액과 그 구간의 수수료율로 다시 계산해요. 이미 받은 수수료가 있으면 줄어든 만큼, 전액 환불이면 전액을 타임리에 돌려줘요.', '두 제품을 함께 계약한 고객사는 Timely AI 계약금액만 정산하고, Timely Router는 분기 이용금액만 적어요.']],
           ['h', '수수료율이 정해지는 방식'],
-          ['ul', ['Timely AI 수수료율은 모든 파트너에게 같은 고정 요율이에요. 수수료율표는 포털 "파트너 정보" 탭에서 볼 수 있어요.', 'Timely AI는 딜 1건의 계약금액 구간에 따라 다르게 적용해요. 구간은 5천만 원 미만, 5천만 원 이상 2억 원 미만, 2억 원 이상 5억 원 미만, 5억 원 이상 10억 원 미만이고, 10억 원 이상은 별도 협의예요.', 'Timely Router는 영업 이관 수수료를 지급하지 않아요. 딜을 등록하면 보호는 똑같이 받아요.', '같은 고객의 딜을 합산해 구간을 정할지는 본사가 딜마다 판단해요.']],
+          ['ul', ['Timely AI 수수료율은 모든 파트너에게 같은 고정 요율이에요. 수수료율표는 포털 "파트너 정보" 탭에서 볼 수 있어요.', 'Timely AI는 딜 1건의 계약금액 구간에 따라 다르게 적용해요. 구간은 5천만 원 미만, 5천만 원 이상 2억 원 미만, 2억 원 이상 5억 원 미만, 5억 원 이상 10억 원 미만이고, 10억 원 이상은 별도 협의예요.', 'Timely Router는 영업 이관 수수료를 지급하지 않아요. 딜을 등록하면 보호는 똑같이 받고, 분기마다 집계한 실 이용금액은 등급 판매 실적과 등급 보너스에 들어가요.', '같은 고객의 딜을 합산해 구간을 정할지는 본사가 딜마다 판단해요.']],
           ['h', '연간 등급 보너스'],
-          ['p', '딜 수수료와 별도로, Advanced와 Premier 등급은 Timely AI 연간 수금액에 등급별 보너스율을 곱한 금액을 연 1회 받아요. Timely Router 수금액은 보너스 대상에 넣지 않아요. 보너스율은 포털 "파트너 정보" 탭에서 확인해요.'],
+          ['p', '딜 수수료와 별도로, Advanced와 Premier 등급은 Timely AI 연간 수금액과 그해 Timely Router 실 이용금액에 등급별 보너스율을 곱한 금액을 연 1회 받아요. 보너스율은 두 제품이 같아요. 보너스율은 포털 "파트너 정보" 탭에서 확인해요.'],
           ['h', '리베이트'],
           ['p', '정해진 비율은 없어요. 본사가 판매 실적 같은 정량 지표와 공동 영업 참여, 레퍼런스 확보 같은 정성 평가를 함께 보고 결정해요. 결과는 포털 "리베이트" 탭에서 확인해요.'],
           ['tip', '대시보드의 두 숫자', '"예상 수수료 합계"는 계약 완료로 바꾼 딜 금액에 수수료율을 곱한 값이에요. "지급받은 수수료"는 본사가 실제 지급을 기록한 금액의 합계예요.'],
@@ -1949,7 +1967,7 @@ ol.lms-list { list-style: decimal; }
           ['ol', ['이 과정과 "Timely 세일즈 기초"를 마쳐 세일즈 인증을 받아요.', '파트너 정보 탭에서 담당자와 회사 정보가 맞는지 확인해요.', '영업 중인 고객이 있으면 딜을 등록해 보호를 받아요.']]] }],
       quiz: [
         { q: '고객과 계약을 맺고 대금을 받는 주체는 누구인가요?', o: ['파트너', '타임리', '파트너와 타임리가 절반씩', '고객이 정한 쪽'], a: 1, why: '타임리가 고객과 총계약을 맺고 대금을 받은 뒤 파트너에게 영업 이관 수수료를 지급해요.' },
-        { q: 'Advanced 등급의 판매 실적 기준(최근 12개월 누적 계약금액)은 얼마인가요?', o: ['5천만 원 이상', '1억 원 이상', '5억 원 이상', '10억 원 이상'], a: 1, why: 'Advanced는 1억 원 이상, Premier는 5억 원 이상이에요.' },
+        { q: 'Advanced 등급의 판매 실적 기준(최근 12개월)은 얼마인가요?', o: ['5천만 원 이상', '1억 원 이상', '5억 원 이상', '10억 원 이상'], a: 1, why: 'Advanced는 1억 원 이상, Premier는 5억 원 이상이에요.' },
         { q: '승급은 얼마나 자주 판단하나요?', o: ['매월', '분기마다', '반기마다', '연 1회'], a: 1, why: '최근 12개월 실적과 인증 인력, 레퍼런스를 기준으로 분기마다 판단해요. 요건을 채우지 못하면 분기를 기다리지 않고 등급이 내려갈 수 있어요.' },
         { q: '리베이트에 대한 설명으로 맞는 것은 무엇인가요?', o: ['등급마다 정해진 비율로 자동 지급돼요.', '정해진 비율 없이 본사가 정량 지표와 정성 평가를 함께 보고 결정해요.', '파트너가 금액을 정해 청구해요.', 'Premier 등급만 받을 수 있어요.'], a: 1, why: '정해진 비율은 없고, 결과는 포털 리베이트 탭에서 확인해요.' },
         { q: '수수료율표와 등급 보너스율은 어디에서 확인하나요?', o: ['프로그램 소개 페이지', '포털의 파트너 정보 탭', '견적서 설정', '확인할 수 없어요'], a: 1, why: '수수료율은 소개 페이지에 싣지 않아요. 승인된 파트너가 포털 파트너 정보 탭에서 확인해요.' }] },
@@ -1970,7 +1988,7 @@ ol.lms-list { list-style: decimal; }
           ['ul', ['누가 쓰나요? 최종 사용자가 누구이고 몇 명쯤인지 확인해요.', '지금 어떤 AI 모델을 얼마나 쓰고 있나요? Router 고객은 이용 규모가 견적의 출발점이에요.', '먼저 써 보고 결정하나요? PoC가 필요하면 고객사 진행의 PoC 단계부터 시작해요.', '비용을 미리 내나요, 쓴 만큼 내나요? 견적 유형(선불 PoC, 일반 라우터, 후불 라우터)이 여기서 갈려요.']]] },
         { id: 'l2', title: '딜 등록과 보호', minutes: 7, blocks: [
           ['p', '영업 기회를 찾으면 포털 "딜 등록·관리" 탭에서 딜을 등록해요. 본사가 검토해 승인하면 그날부터 보호가 시작돼요.'],
-          ['ol', ['딜 등록: 고객사명, 고객사 식별번호(사업자등록번호 또는 고유번호), 고객 유형, Timely AI 계약금액과 Timely Router 첫 ' + ROUTER_MONTHS + '개월 예상 이용금액(부가세 별도), 예상 계약 시점, 진행 단계를 넣어요.', '본사 검토: 승인 또는 반려 결과가 딜 목록의 "등록 상태"에 보여요.', '보호: 승인일부터 90일 동안 보호돼요.', '연장: 제안서 제출이나 PoC 같은 진행 증빙이 있으면 90일을 한 번 연장해 최대 180일까지 보호돼요.']],
+          ['ol', ['딜 등록: 고객사명, 고객사 식별번호(사업자등록번호 또는 고유번호), 고객 유형, Timely AI 계약금액과 Timely Router 계약기간 전체 예상 이용금액(부가세 별도), 예상 계약 시점, 진행 단계를 넣어요.', '본사 검토: 승인 또는 반려 결과가 딜 목록의 "등록 상태"에 보여요.', '보호: 승인일부터 90일 동안 보호돼요.', '연장: 제안서 제출이나 PoC 같은 진행 증빙이 있으면 90일을 한 번 연장해 최대 180일까지 보호돼요.']],
           ['h', '진행 단계'],
           ['p', '발굴, 제안, PoC, 협상, 계약 완료 순서예요. 단계는 파트너가 직접 바꿔요. "계약 완료"는 타임리와 고객의 계약이 체결된 뒤에 바꿔 주세요. 본사가 승인한 딜만 판매 실적과 등급 진행률에 들어가고, 판매 실적은 최근 12개월 것만 세요.'],
           ['h', '수수료율이 정해지는 기준'],
@@ -2732,7 +2750,7 @@ ol.lms-list { list-style: decimal; }
       ask.open ? h(ConfirmModal, {
         title: '딜을 등록할까요?', subTitle: '등록하면 본사가 검토한 뒤 보호 기간이 시작돼요.',
         items: [['고객사', f.customer.trim() + ' · ' + f.segment], ['식별번호', biznoFmt(f.bizno)], ['Timely AI', ai ? won(ai) + (kt ? ' · KT 별도 조건' : feeRate(ai, props.pricing) === null ? ' · 별도 협의' : ' · 예상 수수료율 ' + Math.round(feeRate(ai, props.pricing) * 1000) / 10 + '%') : ''],
-          ['Timely Router', router ? '첫 ' + ROUTER_MONTHS + '개월 예상 이용금액 ' + won(router) + ' · 수수료 없음' : ''], ['예상 계약 시점', f.close], ['진행 단계', f.stage],
+          ['Timely Router', router ? '계약기간 전체 예상 이용금액 ' + won(router) + ' · 수수료 없음' : ''], ['예상 계약 시점', f.close], ['진행 단계', f.stage],
           ['재판매 예외 요청', f.resale ? f.resaleReason.trim() : ''], ['대학교 특별 조건 요청', univOn ? f.univReq.trim() : '']],
         confirmLabel: '등록하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); }
       }) : null,
@@ -2743,7 +2761,7 @@ ol.lms-list { list-style: decimal; }
         h(Field, { label: BIZNO_LABEL, required: true, help: '같은 번호의 딜과 고객사 진행을 한 고객사로 묶어 보여 줘요.' }, h(Input, { id: 'd-bizno', value: f.bizno, onValue: set('bizno'), placeholder: '123-45-67890' })),
         h(Field, { label: '고객 유형', required: true, help: '일반기업 · 공공기관 · 공기업 중 세부 유형을 골라 주세요.' }, h(T.Dropdown, { key: 'seg' + resetKey, options: SEGMENT_OPTIONS, value: f.segment, placeholder: '고객 유형 고르기', onSelect: set('segment') })),
         h(Field, { label: 'Timely AI 계약금액 (원)', help: preview || '부가세 별도 금액' }, h(T.TextInput, { id: 'd-ai', inputType: 'number', thousandSeparator: ',', wrapperClassName: 'w-full', value: f.ai, onChange: function (e) { set('ai')(e.target.value); } })),
-        h(Field, { label: ROUTER_AMOUNT_LABEL + ' (원)', help: 'Timely Router는 영업 이관 수수료를 지급하지 않아요. 딜 보호를 위해, 첫 유료 청구월부터 ' + ROUTER_MONTHS + '개월 동안 예상되는 이용료(할인 후, 부가세 별도)를 적어 주세요.' }, h(T.TextInput, { id: 'd-router', inputType: 'number', thousandSeparator: ',', wrapperClassName: 'w-full', value: f.router, onChange: function (e) { set('router')(e.target.value); } })),
+        h(Field, { label: ROUTER_AMOUNT_LABEL + ' (원)', help: 'Timely Router는 영업 이관 수수료를 지급하지 않아요. 계약기간 전체에 예상되는 이용금액(할인 후, 부가세 별도)을 적어 주세요. 계약한 뒤에는 본사가 분기마다 실 이용금액을 집계해 적고, 그 금액이 등급 판매 실적과 등급 보너스에 들어가요.' }, h(T.TextInput, { id: 'd-router', inputType: 'number', thousandSeparator: ',', wrapperClassName: 'w-full', value: f.router, onChange: function (e) { set('router')(e.target.value); } })),
         h(Field, { label: '예상 계약 시점', required: true }, h('input', { id: 'd-close', className: 'native', type: 'month', value: f.close, onChange: function (e) { set('close')(e.target.value); } })),
         h(Field, { label: '진행 단계' }, h(T.Dropdown, { key: 'stage' + resetKey, options: opts(STAGES), value: f.stage, onSelect: set('stage') })),
         h(Field, { label: '메모', full: true }, h('textarea', { id: 'd-memo', className: 'textarea', value: f.memo, placeholder: '고객 요구사항, 공동 영업 요청 여부 등', onChange: function (e) { set('memo')(e.target.value); } })),
@@ -2841,7 +2859,7 @@ ol.lms-list { list-style: decimal; }
       note: pending.kind === 'lost' ? '진행 중 딜과 합산 구간에서 빠지고 보호 기간도 끝나요. 보호 기간이 남아 있는 동안에는 실주를 취소할 수 있어요.' : '철회한 딜은 되돌릴 수 없어요. 다시 진행하려면 새로 등록해 주세요.',
       danger: true, confirmLabel: pending.kind === 'lost' ? '실주 처리하기' : '철회하기', busy: ask.busy, onCancel: ask.hide, onConfirm: function () { ask.run(doSave); }
     });
-    var info = [['고객사', d.customer + ' · ' + segLabel(d.segment)], ['식별번호', d.bizno ? biznoFmt(d.bizno) : ''], ['금액', [d.ai ? 'Timely AI ' + won(d.ai) : '', d.router ? 'Timely Router ' + won(d.router) : ''].filter(Boolean).join(' / ') + regNote(d)], ['예상 계약 시점', d.close], ['단계', d.stage],
+    var info = [['고객사', d.customer + ' · ' + segLabel(d.segment)], ['식별번호', d.bizno ? biznoFmt(d.bizno) : ''], ['금액', [d.ai ? 'Timely AI ' + won(d.ai) : '', d.router ? 'Timely Router ' + won(d.router) + (d.routerActual ? ' (실 이용금액 · ' + d.routerActual.last + '까지)' : ' (예상)') : ''].filter(Boolean).join(' / ') + regNote(d)], ['예상 계약 시점', d.close], ['단계', d.stage],
       ['고객사 진행', d.link ? d.link.name + ' · ' + d.link.status : '연결한 고객사가 없어요. 고객사 진행 탭에서 연결할 수 있어요.'],
       ['보호 만료', d.protectEnd ? d.protectEnd + (d.review.extended ? ' (연장)' : '') : '']].concat(specialRows(d)).concat((d.edits || []).length ? [['수정 이력', editsText(d)]] : []);
     var lockNote = confirmed ? '연결한 고객사에 타임리–고객 계약이 기록된 딜이에요. 금액과 단계는 그 계약 기록을 따르고, 여기서는 메모만 고칠 수 있어요.'
@@ -2909,6 +2927,7 @@ ol.lms-list { list-style: decimal; }
   }
   var CSTEP = {}; CSTEPS.forEach(function (s, i) { s.no = i + 1; CSTEP[s.key] = s; });
   // ⑤ 타임리–고객 계약에서 고르는 정산 방식. 'Timely Router'로 시작하면 정산이 없고(settleMode), 'Timely AI +'로 시작하면 Timely AI 계약금액만 정산한다(settleBoth).
+  // Timely Router가 들어 있는 두 방식은 본사가 분기마다 실 이용금액을 적는다(hasRouter, routerUsages).
   // 예전 기록에는 'Timely Router (후불 · 월별 청구)', 'Timely AI + Timely Router (제품별로 따로 정산)'으로 적혀 있다. 앞머리가 같아 같은 뜻으로 읽는다.
   var SETTLE_PRODUCTS = ['Timely AI (계약금액 기준)', 'Timely Router (수수료 없음 · 정산 안 함)', 'Timely AI + Timely Router (Timely AI만 정산)'];
   var STEP_FIELDS = {
@@ -2917,8 +2936,8 @@ ol.lms-list { list-style: decimal; }
     pocDelivered: [{ key: 'date', label: '전달일', type: 'date', required: true }, { key: 'email', label: '전달받는 파트너 이메일', type: 'email', required: true, help: '데모에서는 메일을 실제로 보내지 않고 전달 기록만 남겨요.' }, { key: 'memo', label: '스페이스 주소·안내 메모', type: 'textarea' }],
     contracted: [{ key: 'date', label: '이관 요청일', type: 'date', required: true }, { key: 'domain', label: '고객사 스페이스 주소', type: 'slug', required: true, help: '영문자만 ' + 2 + '~' + 30 + '자 · 예: timelyai.io/seoul' }, { key: 'wishDate', label: '스페이스 지급 희망일', type: 'date', required: true },
       { key: 'amount', label: '계약 예정 금액 (원)', type: 'number', help: '부가세 별도 금액 · 고객과 협의한 금액을 적어 주세요. 계약은 타임리가 고객과 맺어요.' }, { key: 'memo', label: '고객 담당자·요청 메모', type: 'textarea' }],
-    partnerContract: [{ key: 'product', label: '정산 방식', type: 'choice', options: SETTLE_PRODUCTS, required: true, help: 'Timely AI는 잔금까지 받은 뒤 수수료를 한 번 지급해요. Timely Router는 영업 이관 수수료를 지급하지 않아서 정산을 기록하지 않아요. 두 제품을 함께 계약했으면 세 번째를 골라 주세요. Timely AI 계약금액만 정산해요. 기록한 뒤에는 바꿀 수 없어요.' },
-      { key: 'date', label: '타임리–고객 계약일', type: 'date', required: true }, { key: 'amount', label: '계약금액 (원)', type: 'number', required: true, help: '부가세 별도 금액 · Timely Router만 계약했으면 첫 ' + ROUTER_MONTHS + '개월 예상 이용금액을, 두 제품을 함께 계약했으면 Timely AI 계약금액만 적어 주세요.' }, { key: 'memo', label: '계약번호·메모', type: 'textarea' }],
+    partnerContract: [{ key: 'product', label: '정산 방식', type: 'choice', options: SETTLE_PRODUCTS, required: true, help: 'Timely AI는 잔금까지 받은 뒤 수수료를 한 번 지급해요. Timely Router는 영업 이관 수수료를 지급하지 않아서 정산을 기록하지 않아요. 분기마다 실 이용금액만 적어요. 두 제품을 함께 계약했으면 세 번째를 골라 주세요. Timely AI 계약금액만 정산해요. 기록한 뒤에는 바꿀 수 없어요.' },
+      { key: 'date', label: '타임리–고객 계약일', type: 'date', required: true }, { key: 'amount', label: '계약금액 (원)', type: 'number', required: true, help: '부가세 별도 금액 · Timely Router만 계약했으면 계약기간 전체 예상 이용금액을, 두 제품을 함께 계약했으면 Timely AI 계약금액만 적어 주세요.' }, { key: 'memo', label: '계약번호·메모', type: 'textarea' }],
     spaceDelivered: [{ key: 'date', label: '지급일', type: 'date', required: true }, { key: 'credits', label: '지급 크레딧', type: 'number', required: true }, { key: 'memo', label: '메모', type: 'textarea' }],
     collected: [{ key: 'date', label: '수금일', type: 'date', required: true }, { key: 'amount', label: '수금액 (원)', type: 'number', required: true, help: '부가세 별도 금액 · 나눠 받으면 지금까지 받은 금액을 적어 주세요.' }, { key: 'memo', label: '메모', type: 'textarea' }],
     feePaid: [{ key: 'date', label: '수수료 지급일', type: 'date', required: true }, { key: 'amount', label: '수수료 지급액 (원)', type: 'number', required: true, help: '수금액에 수수료율을 적용한 금액이에요. 파트너가 연결한 딜이 있으면 그 딜로, 없으면 고객사명이 같은 승인 딜이 하나 있을 때 미리 채워져요. Timely AI 구간은 ⑤에 기록한 실제 계약금액으로 판정해요.' }, { key: 'memo', label: '산정 근거·메모', type: 'textarea', help: '자동으로 계산한 근거가 채워져 있어요. 고치거나 덧붙일 수 있고, 결정 기록에 남아요.' }]
@@ -2933,6 +2952,7 @@ ol.lms-list { list-style: decimal; }
        지급 예정일은 잔금을 수금한 달의 다음 달 말일, 금액은 최종 금액(계약금액 − 감액 − 환불)에 그 금액 구간의 수수료율을 곱한 값이다.
        지급한 뒤 환불하면 줄어든 만큼(전액 환불이면 전액) 수수료를 돌려받는다.
      Timely Router: 영업 이관 수수료를 지급하지 않아 정산이 없다(2026-12-14 정함). 수금도 지급도 기록하지 않는다.
+       본사가 분기마다 그 분기의 실 이용금액을 적는다(2026-12-15 정함). 그 금액은 분기 마지막 날 기준으로 등급 판매 실적과 등급 보너스 대상에 들어간다.
        그 전에는 청구월을 적어 수금을 기록하고 첫 유료 청구월부터 6개월 안의 수금마다 5%를 지급했다. 그때 적은 기록은 읽기만 한다.
      저장하는 것:
        partnerContract.product  정산 방식. 'Timely Router'로 시작하면 정산 없음, 그 밖에는 Timely AI
@@ -2940,7 +2960,10 @@ ol.lms-list { list-style: decimal; }
        collections[]            { id, date, amount, memo, at, by }  예전 Router 기록에는 billMonth(청구월), first(기록할 때 본 첫 유료 청구월), fee(그 수금분의 지급)가 있다
        fee                      Timely AI의 수수료 지급 { date, amount, memo, at, by }
        refunds[]                { id, kind: '환불'|'감액', date, amount, clawback, memo, at, by }  clawback 은 돌려받을 수수료
-       recoveries[]             { id, date, amount, memo, at, by }  파트너에게서 돌려받은 수수료 */
+       recoveries[]             { id, date, amount, memo, at, by }  파트너에게서 돌려받은 수수료
+       routerUsages[]           { id, year, q, date, amount, memo, at, by }  Timely Router 분기 실 이용금액(q 는 1~4, date 는 그 분기 마지막 날). 분기마다 한 건이고, 고치려면 무효로 한 뒤 다시 적는다
+       routerUsage              { date, amount, memo, at, by }  Version 51(2026-12-15)에서 계약기간 전체로 한 번 적던 기록. 있으면 함께 읽는다
+       voided[]                 { id, kind, text, note, at, by }  무효로 한 기록. kind 가 'routerUsage'면 이용금액 기록을 무효로 한 것 */
   function monthEndAfter(ymd) {
     var m = /^(\d{4})-(\d{2})/.exec(String(ymd || ''));
     return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) + 1, 0)).toISOString().slice(0, 10) : '';
@@ -2948,6 +2971,40 @@ ol.lms-list { list-style: decimal; }
   function ymDiff(a, b) { var x = /^(\d{4})-(\d{2})/.exec(String(a || '')), y = /^(\d{4})-(\d{2})/.exec(String(b || '')); return x && y ? (Number(y[1]) - Number(x[1])) * 12 + Number(y[2]) - Number(x[2]) : null; }
   function settleMode(c) { var k = (c.hq || {}).partnerContract; return k && /^Timely Router/.test(String(k.product || '')) ? 'router' : 'ai'; }
   function settleBoth(c) { var k = (c.hq || {}).partnerContract; return !!k && /^Timely AI \+/.test(String(k.product || '')); }
+  // 고객사가 Timely Router를 계약했는지(단독이거나 Timely AI와 함께)
+  function hasRouter(c) { return !!(c.hq || {}).partnerContract && (settleMode(c) === 'router' || settleBoth(c)); }
+  // 분기(q 는 1~4). 분기 이용금액은 그 분기 마지막 날 기준으로 실적과 보너스에 잡는다.
+  function qEnd(y, q) { return new Date(Date.UTC(y, q * 3, 0)).toISOString().slice(0, 10); }
+  function qLabel(y, q) { return y + '년 ' + q + '분기'; }
+  function qOf(ymd) { var m = /^(\d{4})-(\d{2})/.exec(String(ymd || '')); return m ? { y: Number(m[1]), q: Math.ceil(Number(m[2]) / 3) } : null; }
+  // 본사가 적은 Timely Router 실 이용금액을 날짜순으로. 분기마다 한 건(routerUsages)이고, Version 51에서 계약기간 전체로 한 번 적은 기록(routerUsage)도 함께 읽는다.
+  function routerUsagesOf(c) {
+    if (!hasRouter(c)) return [];
+    var hq = c.hq || {}, out = (hq.routerUsages || []).map(function (u) { return Object.assign({}, u, { label: qLabel(u.year, u.q) }); });
+    if (hq.routerUsage) out.push(Object.assign({}, hq.routerUsage, { id: 'legacy', label: '계약기간 전체' }));
+    return out.sort(function (a, b) { return String(a.date || '').localeCompare(String(b.date || '')); });
+  }
+  function usageCount(us) { return us.some(function (u) { return u.id === 'legacy'; }) ? us.length + '건' : us.length + '개 분기'; }
+  // 지금 기록할 수 있는 분기(list): 타임리–고객 계약일이 든 분기부터 이미 끝난 분기까지, 아직 적지 않은 것. 최근 것부터 8개까지.
+  // next 는 아직 끝나지 않아 기다려야 하는 분기
+  function routerQuarters(c) {
+    var k = (c.hq || {}).partnerContract || {}, from = qOf(k.date || shortDate(k.at)), now = qOf(today()), done = {}, list = [];
+    if (!from || !now) return { list: [], next: null };
+    ((c.hq || {}).routerUsages || []).forEach(function (u) { done[u.year + '-' + u.q] = 1; });
+    for (var y = now.y, q = now.q; (y > from.y || (y === from.y && q >= from.q)) && list.length < 8; q === 1 ? (y--, q = 4) : q--) {
+      if (qEnd(y, q) < today() && !done[y + '-' + q]) list.push({ y: y, q: q, name: qLabel(y, q), label: qLabel(y, q) + ' (' + (q * 3 - 2) + '~' + (q * 3) + '월)', end: qEnd(y, q) });
+    }
+    var nx = from.y > now.y || (from.y === now.y && from.q > now.q) ? from : now;
+    return { list: list, next: done[nx.y + '-' + nx.q] ? null : { name: qLabel(nx.y, nx.q), end: qEnd(nx.y, nx.q) } };
+  }
+  // 그 파트너의 그해 등급 보너스가 기안되어 살아 있는지(반려·철회된 기안은 뺀다). ctx 는 관리자 화면의 것
+  function bonusDrafted(ctx, partnerId, year) {
+    return ((ctx && ctx.rebateRequests) || []).some(function (r) {
+      if (r.kind !== 'tierBonus' || r.partnerId !== partnerId || String(r.year) !== String(year)) return false;
+      var s = rebateState(r, ctx.rebateApprovals ? ctx.rebateApprovals(r.id) : []).status;
+      return s !== 'rejected' && s !== 'withdrawn';
+    });
+  }
   /* 두 제품을 함께 계약한 고객사는 Timely AI 계약금액만 정산한다. Timely AI 정산은 문서 맨 위 칸(collections, fee, refunds, recoveries)을 쓴다.
      2026-12-10~14에는 Timely Router 정산을 router 아래의 같은 이름 칸에 따로 적었다. 그 기록이 있는 고객사만 읽기 전용 정산을 하나 더 보여 준다.
      settleTracks 는 정산 하나하나를 고객사 모양으로 돌려준다(stk: 'ai'|'router', trackPath: 저장할 하위 칸 이름 또는 null). */
@@ -3007,14 +3064,18 @@ ol.lms-list { list-style: decimal; }
     out.done = out.collectDone && !out.unpaid.length && out.clawOpen <= 0;
     return out;
   }
-  // 한 고객사의 수금 기록을 날짜와 함께 편다(환불은 음수). 등급 보너스처럼 기간별 수금액을 셀 때 쓴다. 감액은 받은 돈이 아니라서 넣지 않는다.
+  // 한 고객사의 수금 기록을 날짜와 함께 편다(환불은 음수). 등급 보너스처럼 기간별 금액을 셀 때 쓴다. 감액은 받은 돈이 아니라서 넣지 않는다.
+  // Timely Router는 본사가 분기마다 적은 실 이용금액을 그 분기 마지막 날에 한 건씩 넣는다(2026-12-15 정함).
   function collectedItems(c) {
-    // 예전에 적은 Timely Router 수금은 등급 보너스 대상이 아니라서 뺀다(2026-12-10 정함).
-    var ai = settleTracks(c).filter(function (v) { return v.stk === 'ai'; })[0];
-    if (!ai) return [];
-    var st = settleOne(ai);
-    return st.cols.map(function (x) { return { cid: c.id, name: c.name, date: x.date, amount: Number(x.amount) || 0 }; })
-      .concat(st.refunds.filter(function (x) { return x.kind !== '감액'; }).map(function (x) { return { cid: c.id, name: c.name + ' (환불)', date: x.date, amount: -(Number(x.amount) || 0) }; }));
+    // 2026-12-14 전에 적은 Timely Router 수금 기록은 등급 보너스 대상이 아니라서 뺀다(2026-12-10 정함).
+    var ai = settleTracks(c).filter(function (v) { return v.stk === 'ai'; })[0], out = [];
+    if (ai) {
+      var st = settleOne(ai);
+      out = st.cols.map(function (x) { return { cid: c.id, name: c.name, date: x.date, amount: Number(x.amount) || 0 }; })
+        .concat(st.refunds.filter(function (x) { return x.kind !== '감액'; }).map(function (x) { return { cid: c.id, name: c.name + ' (환불)', date: x.date, amount: -(Number(x.amount) || 0) }; }));
+    }
+    routerUsagesOf(c).forEach(function (u) { out.push({ cid: c.id, name: c.name + ' (Router ' + u.label + ')', date: u.date, amount: Number(u.amount) || 0, router: true }); });
+    return out;
   }
   function custCan(c, key) { return !custDone(c, key) && CSTEP[key].needs.every(function (k) { return custDone(c, k); }); }
   // 지금 누가 무엇을 해야 하는지. 계약 이관을 요청했으면 계약·정산 단계를, 아니면 PoC 단계를 따른다.
@@ -3025,7 +3086,12 @@ ol.lms-list { list-style: decimal; }
   }
   function custStatus(c) {
     var n = custNext(c);
-    if (!n) return { text: settleMode(c) === 'router' ? '완료 · 정산 없음' : '정산 완료', theme: 'green', owner: null };
+    if (!n) {
+      // Timely Router를 계약한 고객사는 본사가 분기마다 실 이용금액을 적는다. 분기가 끝날 때마다 되풀이되는 일이라 처리 대기로 세지 않는다.
+      var ro = hasRouter(c), us = ro ? routerUsagesOf(c) : [], only = settleMode(c) === 'router';
+      if (ro && !us.length) return { text: (only ? '' : '정산 완료 · ') + 'Router 이용금액 기록 전', theme: 'blue', owner: null };
+      return { text: ro ? (only ? '' : '정산 완료 · ') + 'Router 이용금액 ' + usageCount(us) + ' 기록' : '정산 완료', theme: 'green', owner: null };
+    }
     if (n.key === 'contracted' && custDone(c, 'pocDelivered')) return { text: 'PoC 진행 중 · 계약 이관 대기', theme: 'blue', owner: 'partner', step: n };
     if (n.key === 'collected' || n.key === 'feePaid') {
       var st = settleOf(c);
@@ -3214,6 +3280,7 @@ ol.lms-list { list-style: decimal; }
             props.readOnly ? null : h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { props.onNewQuote(c); } }, '견적서 작성')));
       })() : null,
       custDone(c, 'partnerContract') ? h(SettleBox, { c: c, role: props.role, readOnly: props.readOnly, deals: props.deals, onAct: props.onAct }) : null,
+      hasRouter(c) ? h(RouterUsageBox, { c: c, role: props.role, readOnly: props.readOnly, onAct: props.onAct }) : null,
       actions.length ? h('div', { className: 'row' }, actions.map(function (s) {
         return h(T.Button, { key: s.key, size: 'small', variant: st.step && st.step.key === s.key ? 'primaryFilled' : 'grayScaleOutline', onClick: function () { props.onAct(c, s.key); } }, s.no + '. ' + s.label + ' 기록');
       })) : (props.role === 'partner' && st.owner === 'hq' ? P('body-sm-regular muted', '본사가 처리하면 여기에 바로 반영돼요.') : null));
@@ -3229,7 +3296,7 @@ ol.lms-list { list-style: decimal; }
     // 정정: 잘못 적은 기록을 사유와 함께 무효로 하고 다시 기록한다(관리자).
     function voidBtn(kind, id, text, label) { return hq ? h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { act('void', { item: { kind: kind, id: id, text: text } }); } }, label || '무효') : null; }
     function colText(x) { return (x.billMonth ? x.billMonth + ' 청구분 ' : x.no + '회차 ') + '수금 ' + x.date + ' · ' + wonFull(x.amount); }
-    var voided = (c.hq || {}).voided || [];
+    var voided = ((c.hq || {}).voided || []).filter(function (x) { return x.kind !== 'routerUsage'; });   // 이용금액 기록을 무효로 한 것은 아래 Router 이용금액 상자에 보인다
     function num(v) { return h('span', { className: 'num' }, v); }
     var noRate = custNoRate(c, props.deals);
     function dueBadge(due) { var late = due && due < today(); return h(T.Badge, { theme: late ? 'red' : 'yellow' }, late ? '지급 기한 지남' : '지급 예정'); }
@@ -3280,6 +3347,32 @@ ol.lms-list { list-style: decimal; }
           hq ? h(T.TD, null, voidBtn('recovery', x.id, '수수료 회수 ' + x.date + ' · ' + wonFull(x.amount))) : null);
       })) }) : null,
       voided.length ? h('div', { className: 'stack-s voided', style: { gap: 6 } }, P('body-sm-regular muted', '무효로 한 기록 ' + voided.length + '건 (정산에 넣지 않아요)'),
+        h(DataTable, { dense: true, cols: ['무효로 한 기록', '무효 사유', '무효 처리일'], rows: voided.map(function (x) {
+          return h('tr', { key: x.id }, h(T.TD, null, h('s', { className: 'muted num' }, x.text)), h(T.TD, null, x.note || '-'), h(T.TD, null, num(shortDate(x.at))));
+        }) })) : null);
+  }
+
+  // Timely Router 이용금액 상자: 영업 이관 수수료는 없고, 본사가 분기마다 그 분기의 실 이용금액을 적는다(2026-12-15 정함).
+  // 적은 금액은 그 분기 마지막 날 기준으로 등급 판매 실적(연결한 딜)과 등급 보너스 대상에 들어간다. 잘못 적었으면 무효로 한 뒤 다시 적는다.
+  function RouterUsageBox(props) {
+    var c = props.c, us = routerUsagesOf(c), hq = props.role === 'hq' && !props.readOnly, qs = routerQuarters(c);
+    var voided = ((c.hq || {}).voided || []).filter(function (x) { return x.kind === 'routerUsage'; });
+    function num(v) { return h('span', { className: 'num' }, v); }
+    var total = us.reduce(function (a, u) { return a + (Number(u.amount) || 0); }, 0);
+    var noDeal = c.dealId ? '' : ' 연결한 딜이 없어서 판매 실적에는 들어가지 않고 등급 보너스 대상에만 들어가요.';
+    function voidBtn(u) {
+      return h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { props.onAct(c, 'void', { track: null, item: { kind: 'routerUsage', id: u.id, year: String(u.date || '').slice(0, 4), text: 'Router 이용금액 ' + u.label + ' · ' + wonFull(u.amount) } }); } }, '기록 무효');
+    }
+    return h('div', { className: 'stack-s settle-box router-usage', style: { gap: 10, borderTop: '1px solid var(--color-borders-default)', paddingTop: 14 } },
+      h('div', { className: 'between' }, P('body-md-bold', 'Timely Router 이용금액'),
+        hq && qs.list.length ? h('div', { className: 'row' }, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { props.onAct(c, 'routerUsage', { track: null }); } }, '분기 이용금액 기록')) : null),
+      P('body-sm-regular muted', (hq ? '분기가 끝나면 그 분기의 실 이용금액을 기록해 주세요.' : '본사가 분기마다 실 이용금액을 집계해 여기에 적어요.') + ' 영업 이관 수수료는 없고, 적은 금액은 그 분기 마지막 날 기준으로 등급 판매 실적과 등급 보너스 대상에 들어가요.' + noDeal),
+      us.length ? h('dl', { className: 'kv body-sm-regular' }, [['실 이용금액 합계', wonFull(total) + ' (' + usageCount(us) + ')'], ['영업 이관 수수료', '없음']].map(function (kv) { return h(F, { key: kv[0] }, h('dt', null, kv[0]), h('dd', { className: 'num' }, kv[1])); })) : null,
+      us.length ? h(DataTable, { dense: true, cols: ['분기', '실 이용금액', '반영 기준일', '산정 근거'].concat(hq ? ['정정'] : []), rows: us.map(function (u) {
+        return h('tr', { key: u.id }, h(T.TD, null, u.label), h(T.TD, null, num(wonFull(u.amount))), h(T.TD, null, num(u.date)), h(T.TD, null, u.memo || '-'), hq ? h(T.TD, null, voidBtn(u)) : null);
+      }) }) : null,
+      hq && !qs.list.length && qs.next ? P('body-sm-regular muted', '지금 기록할 수 있는 분기가 없어요. ' + qs.next.name + ' 이용금액은 분기가 끝난 뒤(' + addDays(qs.next.end, 1) + '부터) 기록할 수 있어요.') : null,
+      voided.length ? h('div', { className: 'stack-s voided', style: { gap: 6 } }, P('body-sm-regular muted', '무효로 한 이용금액 기록 ' + voided.length + '건 (실적과 보너스에 넣지 않아요)'),
         h(DataTable, { dense: true, cols: ['무효로 한 기록', '무효 사유', '무효 처리일'], rows: voided.map(function (x) {
           return h('tr', { key: x.id }, h(T.TD, null, h('s', { className: 'muted num' }, x.text)), h(T.TD, null, x.note || '-'), h(T.TD, null, num(shortDate(x.at))));
         }) })) : null);
@@ -3630,12 +3723,12 @@ ol.lms-list { list-style: decimal; }
   }
 
   // 정산 기록 창: 수금(여러 번), 수수료 지급, 환불·감액, 수수료 회수. 저장하기 직전에 최신 문서를 다시 읽어 그 사이 바뀌었으면 멈춘다.
-  var SETTLE_LABEL = { collected: '고객 대금 수금', feePaid: '수수료 지급', refund: '환불·감액', recover: '수수료 회수', void: '정산 기록 무효' };
+  var SETTLE_LABEL = { collected: '고객 대금 수금', feePaid: '수수료 지급', refund: '환불·감액', recover: '수수료 회수', routerUsage: 'Router 분기 이용금액 기록', void: '정산 기록 무효' };
   function SettleModal(props) {
     var c = props.ctx, act = props.act, x = act.c, st = settleOne(x), key = act.key, col = act.col;
     var company = (c.partnerById[x.partnerId] || {}).company || '', path = 'partners/' + x.partnerId + '/customerReviews/' + x.id;
     function n(v) { return Number(v || 0).toLocaleString('ko-KR'); }
-    var form, defaults = null, nr = custNoRate(x, c.deals);   // nr: 수수료율 표를 적용하지 않는 고객사면 그 안내
+    var form, defaults = null, qPick = null, nr = custNoRate(x, c.deals);   // nr: 수수료율 표를 적용하지 않는 고객사면 그 안내
     if (key === 'collected') {
       defaults = { amount: st.remaining || (st.cols.length ? '' : st.contract) || '' };
       form = { title: (st.cols.length ? '' : '7. ') + '고객 대금 수금' + (st.cols.length ? ' · ' + (st.cols.length + 1) + '회차' : ''), label: '고객 대금 수금',
@@ -3688,11 +3781,28 @@ ol.lms-list { list-style: decimal; }
         hit = st.refunds.filter(function (y) { return y.id === it.id; })[0];
         if (hit.kind === '감액' && st.fee) block = '수수료 지급을 먼저 무효로 해 주세요. 감액이 없어지면 최종 금액이 달라져요.';
         else if (st.claw - (Number(hit.clawback) || 0) < st.offset + st.recovered) block = '이 환불로 돌려받은 수수료 기록이 있어요. 수수료 회수 기록(또는 회수분을 뺀 수수료 지급)을 먼저 무효로 해 주세요.';
+      } else if (it.kind === 'routerUsage' && bonusDrafted(c, x.partnerId, it.year)) {
+        // 이미 기안한 등급 보너스의 대상 금액에 들어간 기록이라, 무효로 하면 기안 금액과 어긋난다(2026-12-15 정함).
+        block = it.year + '년 등급 보너스를 이미 기안해서 이 기록은 무효로 할 수 없어요. 등급 보너스 기안이 철회되거나 반려된 뒤에 무효로 해 주세요.';
       }
       form = { title: '정산 기록 무효', label: '정산 기록 무효', intro: '잘못 적은 기록을 무효로 해요. 무효로 한 기록은 지워지지 않고 고객사 카드와 결정 기록에 남아요. 올바른 내용은 무효로 한 뒤 새로 기록해 주세요. 대상: ' + it.text,
         fields: [{ key: 'memo', label: '무효 사유', type: 'textarea', required: true, help: '파트너 포털과 결정 기록에 보여요.' }],
         validate: function () { return block; },
         items: function (v) { return [['무효로 할 기록', it.text], ['무효 사유', v.memo]]; }, note: '무효는 되돌릴 수 없어요. 파트너 포털에 바로 보이고 결정 기록에 남아요.' };
+    } else if (key === 'routerUsage') {
+      // Timely Router: 분기가 끝나면 그 분기의 실 이용금액을 적는다. 수수료는 없고, 분기 마지막 날 기준으로 등급 판매 실적과 등급 보너스 대상에 들어간다.
+      var ud = x.dealId ? c.deals.filter(function (d) { return d.partnerId === x.partnerId && d.id === x.dealId; })[0] : null, qs = routerQuarters(x).list;
+      qPick = function (v) { return qs.filter(function (y) { return y.label === v.quarter; })[0] || null; };
+      form = { title: 'Router 분기 이용금액 기록', label: 'Router 분기 이용금액',
+        intro: '분기가 끝난 뒤 그 분기의 실 이용금액을 기록해요. 영업 이관 수수료는 지급하지 않고, 적은 금액은 그 분기 마지막 날 기준으로 등급 판매 실적과 등급 보너스 대상에 들어가요.' +
+          (ud ? (Number(ud.router) ? ' 연결된 딜에 적힌 계약기간 전체 예상 이용금액은 ' + wonFull(ud.router) + '이에요.' : '') : ' 연결한 딜이 없어서 판매 실적에는 들어가지 않고 등급 보너스 대상에만 들어가요.'),
+        fields: [{ key: 'quarter', label: '분기', type: 'choice', options: qs.map(function (y) { return y.label; }), required: true, help: '타임리–고객 계약일이 든 분기부터, 이미 끝난 분기 가운데 아직 적지 않은 분기예요.' },
+          { key: 'amount', label: '분기 실 이용금액 (원)', type: 'number', required: true, help: '부가세 별도 금액 · 그 분기에 고객이 실제로 이용한 금액(할인 후)을 적어 주세요.' },
+          { key: 'memo', label: '산정 근거', type: 'textarea', required: true, help: '금액을 확인한 근거(청구서, 이용 내역 등)를 적어 주세요. 파트너 포털과 결정 기록에 보여요.' }],
+        validate: function (v) { return qPick(v) ? null : '분기를 골라 주세요.'; },
+        items: function (v) { var p = qPick(v) || {}; return [['분기', v.quarter], ['분기 실 이용금액', n(v.amount) + '원'], ['영업 이관 수수료', '없음'],
+          ['반영', (ud ? p.end + '부터 12개월 동안 판매 실적 · ' : '') + p.y + '년 등급 보너스 대상'], ['산정 근거', v.memo]]; },
+        note: '분기마다 한 번 기록해요. 잘못 적었으면 무효로 한 뒤 다시 기록해요. 파트너 포털에 바로 보이고 결정 기록에 남아요.' };
     } else {
       defaults = { amount: st.clawOpen };
       form = { title: '수수료 회수 기록', label: '수수료 회수', intro: '파트너에게서 돌려받은 수수료를 기록해요. 돌려받을 금액은 ' + wonFull(st.clawOpen) + '이에요.',
@@ -3701,14 +3811,14 @@ ol.lms-list { list-style: decimal; }
         items: function (v) { return [['회수일', v.date], ['회수액', n(v.amount) + '원'], ['남는 회수 금액', wonFull(st.clawOpen - v.amount)], ['메모', v.memo || '']]; } };
     }
     async function save(val) {
-      var stamp = { at: new Date().toISOString(), by: platform.uid }, result;
+      var stamp = { at: new Date().toISOString(), by: platform.uid }, result, qp = key === 'routerUsage' ? qPick(val) : null;
       if (key === 'refund' && val.clawback == null) val.clawback = clawFor(val);
       if (!props.saved.current[act.opId]) {
         // 정산 기록은 문서 맨 위 칸에 저장한다(act.track 은 예전 Router 정산이 쓰던 하위 칸이라 이제 늘 비어 있다).
         var doc = await readOnce(path), cur = act.track ? ((doc && doc[act.track]) || {}) : doc;
         var now = settleOne(Object.assign({}, x, { hq: Object.assign({}, cur || {}, { partnerContract: x.hq.partnerContract }) }));
         // 창을 연 뒤에 다른 관리자가 정산 기록을 더했으면 금액 기준이 달라졌으므로 멈춘다.
-        if (now.cols.length !== st.cols.length || now.refunds.length !== st.refunds.length || now.recoveries.length !== st.recoveries.length || now.unpaid.length !== st.unpaid.length || !!now.fee !== !!st.fee) throw stale('다른 관리자가 그 사이 정산 내용을 기록했어요. 창을 닫고 내용을 확인해 주세요.');
+        if (now.cols.length !== st.cols.length || now.refunds.length !== st.refunds.length || now.recoveries.length !== st.recoveries.length || now.unpaid.length !== st.unpaid.length || !!now.fee !== !!st.fee || (!act.track && (((doc && doc.routerUsages) || []).length !== (x.hq.routerUsages || []).length || !!(doc && doc.routerUsage) !== !!x.hq.routerUsage))) throw stale('다른 관리자가 그 사이 정산 내용을 기록했어요. 창을 닫고 내용을 확인해 주세요.');
         var o;
         function noFee(y) { var z = Object.assign({}, y); delete z.fee; return z; }
         if (key === 'void') {
@@ -3716,11 +3826,13 @@ ol.lms-list { list-style: decimal; }
           if (it.kind === 'collection') o = it.id === 'legacy' ? { collected: null, feePaid: null } : { collections: list.filter(function (y) { return y.id !== it.id; }) };
           else if (it.kind === 'fee') o = { fee: null, feePaid: null, collections: list.map(noFee) };   // 예전 방식이나 수금마다 지급하던 때의 지급도 함께 무효로 한다
           else if (it.kind === 'refund') o = { refunds: ((cur && cur.refunds) || []).filter(function (y) { return y.id !== it.id; }) };
+          else if (it.kind === 'routerUsage') o = it.id === 'legacy' || !it.id ? { routerUsage: null } : { routerUsages: ((cur && cur.routerUsages) || []).filter(function (y) { return y.id !== it.id; }) };
           else o = { recoveries: ((cur && cur.recoveries) || []).filter(function (y) { return y.id !== it.id; }) };
           o.voided = ((cur && cur.voided) || []).concat([{ id: newId('x'), kind: it.kind, text: it.text, note: val.memo, at: stamp.at, by: stamp.by }]);
         } else if (key === 'collected') o = { collections: ((cur && cur.collections) || []).concat([Object.assign({ id: newId('c') }, val, stamp)]) };
         else if (key === 'feePaid') o = { fee: Object.assign({}, val, stamp) };
         else if (key === 'refund') o = { refunds: ((cur && cur.refunds) || []).concat([Object.assign({ id: newId('r') }, val, stamp)]) };
+        else if (key === 'routerUsage') o = { routerUsages: ((cur && cur.routerUsages) || []).concat([Object.assign({ id: newId('u'), year: qp.y, q: qp.q, date: qp.end, amount: val.amount, memo: val.memo }, stamp)]) };
         else o = { recoveries: ((cur && cur.recoveries) || []).concat([Object.assign({ id: newId('v') }, val, stamp)]) };
         if (act.track) { var w = {}; w[act.track] = Object.assign({}, cur, o); o = w; }
         await patchDoc(path, o, doc);
@@ -3730,6 +3842,7 @@ ol.lms-list { list-style: decimal; }
         : key === 'collected' ? '고객 대금 수금 ' + (st.cols.length + 1) + '회차 · ' + val.date + ' · ' + wonFull(val.amount) + (st.remaining - val.amount <= 0 && !st.fee ? ' · 잔금 수금 완료 · 수수료 지급 예정일 ' + monthEndAfter(val.date) : ' · 남은 수금액 ' + wonFull(Math.max(0, st.remaining - val.amount)))
         : key === 'feePaid' ? '수수료 지급 · ' + '최종 금액 ' + wonFull(st.final) + ' · ' + val.date + ' · ' + wonFull(val.amount) + (val.offset ? ' · 회수분 ' + wonFull(val.offset) + ' 차감' : '')
         : key === 'refund' ? val.kind + ' · ' + val.date + ' · ' + wonFull(val.amount) + ' · 돌려받을 수수료 ' + wonFull(val.clawback)
+        : key === 'routerUsage' ? 'Router 이용금액 기록 · ' + qp.name + ' · ' + wonFull(val.amount) + ' · 영업 이관 수수료 없음'
         : '수수료 회수 · ' + val.date + ' · ' + wonFull(val.amount);
       await props.lg.log({ opId: act.opId, type: key, partnerId: x.partnerId, target: company + ' · ' + x.name + (x.trackLabel ? ' · ' + x.trackLabel : ''), reason: val.memo || '', result: result });
     }
@@ -4520,7 +4633,7 @@ ol.lms-list { list-style: decimal; }
     { key: 'log', label: '결정 기록', icon: 'Icon16pxIcList' }
   ];
   var APP_STATUS = { approved: ['승인', 'green'], hold: ['보류', 'yellow'], rejected: ['반려', 'red'] };
-  var LOG_TYPE = { application: '신청 심사', role: '관리자 권한', team: '팀 관리', info: '파트너 정보 수정', standing: '파트너 정지·해지', tier: '등급 변경', pricing: 'Router 수수료율 변경', terms: '등급·Router 수수료율 변경', approve: '딜 승인', reject: '딜 반려', extend: '보호 연장', merge: '동일 고객 합산', rebate: '리베이트', bonus: '등급 보너스', pocDelivered: 'PoC 스페이스 전달', partnerContract: '타임리–고객 계약', spaceDelivered: '스페이스·크레딧 지급', collected: '고객 대금 수금', feePaid: '수수료 지급', refund: '환불·감액', recover: '수수료 회수', void: '정산 기록 무효', quoteApprove: '견적 발행 승인', quoteReject: '견적 반려', quoteVoid: '견적 발행본 무효', resale: '재판매 예외 판단', univ: '대학교 특별 조건 판단', track: '프로그램 트랙 변경' };
+  var LOG_TYPE = { application: '신청 심사', role: '관리자 권한', team: '팀 관리', info: '파트너 정보 수정', standing: '파트너 정지·해지', tier: '등급 변경', pricing: 'Router 수수료율 변경', terms: '등급·Router 수수료율 변경', approve: '딜 승인', reject: '딜 반려', extend: '보호 연장', merge: '동일 고객 합산', rebate: '리베이트', bonus: '등급 보너스', pocDelivered: 'PoC 스페이스 전달', partnerContract: '타임리–고객 계약', spaceDelivered: '스페이스·크레딧 지급', collected: '고객 대금 수금', feePaid: '수수료 지급', refund: '환불·감액', recover: '수수료 회수', routerUsage: 'Router 이용금액 기록', void: '정산 기록 무효', quoteApprove: '견적 발행 승인', quoteReject: '견적 반려', quoteVoid: '견적 발행본 무효', resale: '재판매 예외 판단', univ: '대학교 특별 조건 판단', track: '프로그램 트랙 변경' };
 
   function Admin() {
     var p = usePlatform(), access = useAdminAccess(), ok = access.admin;
@@ -4869,7 +4982,7 @@ ol.lms-list { list-style: decimal; }
     var list = all.filter(function (x) { return filter === '전체' || STANDING[standingOf(x)][0] === filter; });
     function tabLabel(t) { return t + ' ' + (t === '전체' ? all.length : counts[t]); }
     return h(F, null,
-      PageHead('파트너 관리', '승인된 파트너의 등급과 실적을 확인해요. 판매 실적은 본사가 승인한 계약 완료 딜의 최근 12개월 합계예요. 줄을 누르면 등급을 조정하고, "정보 수정"으로 회사·담당자 정보를 고쳐요. 승급은 분기마다 판단하고, 강등은 요건을 못 채우면 수시로 해요. 수수료율은 모든 파트너가 같아요. KT처럼 수수료율 표를 적용하지 않는 파트너는 "트랙 변경"으로 표시해요. 파트너를 멈추거나 계약을 끝낼 때는 "상태 변경"을 눌러요.'),
+      PageHead('파트너 관리', '승인된 파트너의 등급과 실적을 확인해요. 판매 실적은 본사가 승인한 계약 완료 딜의 최근 12개월 합계예요(Timely AI 계약금액과 Timely Router 실 이용금액). 줄을 누르면 등급을 조정하고, "정보 수정"으로 회사·담당자 정보를 고쳐요. 승급은 분기마다 판단하고, 강등은 요건을 못 채우면 수시로 해요. 수수료율은 모든 파트너가 같아요. KT처럼 수수료율 표를 적용하지 않는 파트너는 "트랙 변경"으로 표시해요. 파트너를 멈추거나 계약을 끝낼 때는 "상태 변경"을 눌러요.'),
       h('div', { className: 'tabs-line' }, h(T.Tabs, { tabs: ['전체', '정상', '정지', '해지'].map(tabLabel), value: tabLabel(filter), onChange: function (t) { setFilter(t.replace(/ \d+$/, '')); } })),
       doneMsg ? h(Notice, { kind: 'ok' }, doneMsg) : null,
       h('div', { style: { width: '100%' } }, h(DataTable, {
@@ -5172,7 +5285,7 @@ ol.lms-list { list-style: decimal; }
       } catch (err) { setMsg(errText(err)); setBusy(false); }
     }
     var info = [['파트너', (props.partner || {}).company], ['고객사', d.customer + ' · ' + segLabel(d.segment)], ['식별번호', d.bizno ? biznoFmt(d.bizno) : '없음 (이 항목을 넣기 전에 등록한 딜)'], ['제품', productLabel(d)], ['Timely AI', d.ai ? won(d.ai) + ' · 수수료율 ' + rateLabel(d) + (d.aiRegistered != null ? regNote(d) : '') : '-'],
-      ['Timely Router', d.router ? won(d.router) + ' · 수수료 없음' + (d.routerRegistered != null ? regNote(d) : '') : '-'], ['예상 계약 시점', d.close],
+      ['Timely Router', d.router ? won(d.router) + ' · 수수료 없음' + routerNote(d) : '-'], ['예상 계약 시점', d.close],
       ['단계', d.stage + (d.contractConfirmed ? ' · 타임리–고객 계약 ' + shortDate(d.closedAt) + ' 기록' : d.contractPending ? ' · 연결한 고객사의 계약 기록 전이라 실적에 넣지 않음' : '')],
       ['고객사 진행', d.link ? d.link.name + ' · ' + d.link.status : '연결한 고객사 없음'], ['메모', d.memo], ['보호 만료', d.protectEnd || '-']]
       .concat(dealOut(d) ? [[DEAL_OUT[d.outcome], shortDate(d.outcomeAt) + (d.outcomeReason ? ' · ' + d.outcomeReason : '')]] : [])
@@ -5372,7 +5485,7 @@ ol.lms-list { list-style: decimal; }
   // 등급 보너스 기안은 리베이트와 같은 rebateRequests 에 kind: 'tierBonus' 로 둔다. 결정 기록의 유형만 따로 남긴다.
   function rebateLogType(req) { return req && req.kind === 'tierBonus' ? 'bonus' : 'rebate'; }
   function bonusBasisText(b) {
-    return (b.tier || '-') + ' 등급' + (b.tierBasis ? '(' + b.tierBasis + ')' : '') + ' · 보너스율 ' + (b.rate || 0) + '% · 대상 수금액 ' + wonFull(b.base || 0) + ' (고객사 ' + (b.count || 0) + '곳) → 산정액 ' + wonFull(b.calc || 0);
+    return (b.tier || '-') + ' 등급' + (b.tierBasis ? '(' + b.tierBasis + ')' : '') + ' · 보너스율 ' + (b.rate || 0) + '% · 대상 금액 ' + wonFull(b.base || 0) + ' (고객사 ' + (b.count || 0) + '곳) → 산정액 ' + wonFull(b.calc || 0);
   }
   // 그 파트너의 등급이 바뀐 기록(결정 기록)을 시간순으로 돌려준다. 예전 기록에는 tierFrom·tierTo 가 없어 결과 문구("등급 A → B")에서 읽는다.
   function tierChanges(partnerId, log) {
@@ -5391,7 +5504,7 @@ ol.lms-list { list-style: decimal; }
     if (before.length) return { tier: before[before.length - 1].to };
     return { tier: ch.length ? ch[0].from : now };
   }
-  // 한 파트너의 한 해 산정: 그해에 수금일이 기록된 수금액 합계(환불 제외) × 그해 12월 31일 등급의 보너스율
+  // 한 파트너의 한 해 산정: (그해에 수금일이 기록된 Timely AI 수금액 합계(환불 제외) + 그해 분기별로 적은 Timely Router 실 이용금액) × 그해 12월 31일 등급의 보너스율
   function bonusCalc(partner, customers, year, log) {
     var at = tierAtYearEnd(partner, log, year), tier = at.tier || '-', rate = TIER_BONUS[tier] || 0, tierNow = partner.tier || 'Registered';
     // 수금 한 건이 한 줄(나눠 받은 것은 받은 해에 따로 센다). 그해에 환불한 금액은 뺀다.
@@ -5609,24 +5722,24 @@ ol.lms-list { list-style: decimal; }
     function status(x) {
       if (x.req) { var s = stateOf(x.req); return s === 'finalized' && x.req.paidOn ? ['지급 완료 ' + x.req.paidOn, 'green'] : s === 'finalized' ? ['확정 · 지급 전', 'blue'] : REBATE_STATUS[s]; }
       if (!x.calc.rate) return ['대상 아님', 'gray'];
-      if (!x.calc.base) return ['수금액 없음', 'gray'];
+      if (!x.calc.base) return ['대상 금액 없음', 'gray'];
       return ['기안 전', 'yellow'];
     }
     return h(F, null,
       PageHead('등급 보너스', '등급별 연간 보너스를 산정하고 기안해요. 기안한 뒤에는 리베이트와 같이 승인 팀이 모두 승인해야 확정되고, 확정되면 파트너 포털의 리베이트 탭에 보여요.'),
-      h(Notice, { kind: 'warn', title: '세부 기준은 아직 추천안이에요' }, '보너스율(' + tierBonusText() + ', 연 1회)은 정해졌고, 아래 세 가지는 추천안으로 계산해요. 대상 기간은 그해 1월 1일부터 12월 31일까지 본사가 기록한 수금일 기준이에요. 대상 금액은 고객사 진행 7단계에 기록한 Timely AI 고객 대금 수금액(부가세 별도)이에요. Timely Router 수금은 넣지 않아요. 적용 등급은 대상 연도 12월 31일의 등급이고, 결정 기록의 등급 변경 이력으로 찾아요.'),
-      today() <= year + '-12-31' ? h(Notice, { title: year + '년은 아직 끝나지 않았어요' }, '보너스는 대상 기간이 끝난 뒤에 지급하는 것이 기준이에요. 지금 기안하면 오늘 등급과 오늘까지 기록한 수금액으로 계산해요.') : null,
+      h(Notice, { kind: 'warn', title: '세부 기준은 아직 추천안이에요' }, '보너스율(' + tierBonusText() + ', 연 1회)은 정해졌고, 아래 세 가지는 추천안으로 계산해요. 대상 기간은 그해 1월 1일부터 12월 31일까지 본사가 기록한 수금일(Timely Router는 분기 마지막 날) 기준이에요. 대상 금액은 고객사 진행 7단계에 기록한 Timely AI 고객 대금 수금액과, 그해 분기별로 적은 Timely Router 실 이용금액이에요(부가세 별도). 보너스율은 두 제품이 같아요. 적용 등급은 대상 연도 12월 31일의 등급이고, 결정 기록의 등급 변경 이력으로 찾아요.'),
+      today() <= year + '-12-31' ? h(Notice, { title: year + '년은 아직 끝나지 않았어요' }, '보너스는 대상 기간이 끝난 뒤에 지급하는 것이 기준이에요. 지금 기안하면 오늘 등급과 오늘까지 기록한 금액으로 계산해요.') : null,
       approverTeams.length ? null : h(Notice, { kind: 'warn', title: '리베이트 승인 팀이 없어요' }, h('div', { className: 'stack-s' }, '등급 보너스도 승인 팀의 승인을 거쳐요. 팀 관리에서 승인 팀을 먼저 지정해야 기안할 수 있어요.',
         h('div', null, h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { c.go('teams'); } }, '팀 관리로 가기')))),
       h('div', { className: 'row', style: { width: '100%', alignItems: 'flex-end' } },
         h(Field, { label: '대상 연도' }, h('select', { id: 'tb-year', className: 'native', style: { width: 140 }, value: year, onChange: function (ev) { setMsg(null); setYear(ev.target.value); } },
           [thisYear, thisYear - 1, thisYear - 2].map(function (y) { return h('option', { key: y, value: String(y) }, y + '년'); })))),
       h('div', { className: 'kpis', style: { width: '100%' } },
-        Kpi('산정 대상', targets.length + '곳', '보너스율과 수금액이 있는 파트너' + (terminated ? ' · 해지 ' + terminated + '곳 제외' : '')),
+        Kpi('산정 대상', targets.length + '곳', '보너스율과 대상 금액이 있는 파트너' + (terminated ? ' · 해지 ' + terminated + '곳 제외' : '')),
         Kpi('산정액 합계', wonFull(targets.reduce(function (a, x) { return a + x.calc.calc; }, 0))), Kpi('승인 진행 중', inFlight + '건'),
         Kpi('확정', done.length + '건', '지급 완료 ' + done.filter(function (x) { return x.req.paidOn; }).length + '건')),
       msg ? h(Notice, { kind: 'ok' }, msg) : null,
-      h('div', { style: { width: '100%' } }, h(DataTable, { cols: ['파트너', '등급', '보너스율', '대상 수금액', '산정액', '기안 금액', '상태', '처리'], empty: '승인된 파트너가 없어요.',
+      h('div', { style: { width: '100%' } }, h(DataTable, { cols: ['파트너', '등급', '보너스율', '대상 금액', '산정액', '기안 금액', '상태', '처리'], empty: '승인된 파트너가 없어요.',
         rows: rows.map(function (x) {
           var s = status(x), can = !x.req && x.calc.calc > 0 && x.st !== 'terminated';
           return h('tr', { key: x.pr.id },
@@ -5687,9 +5800,9 @@ ol.lms-list { list-style: decimal; }
     return h(T.Modal, { open: true, title: '등급 보너스 기안', subTitle: target, size: 'lg', headerClose: true, onClose: function () { props.onClose(null); } },
       h('div', { className: 'stack', style: { maxHeight: '60vh', overflowY: 'auto', paddingRight: 4 } },
         h('dl', { className: 'kv body-md-regular' }, [['파트너', (pr.company || '') + standingSuffix(pr)], ['대상 기간', year + '-01-01 ~ ' + year + '-12-31 수금분'], ['적용 등급', calc.tier + ' · 보너스율 ' + calc.rate + '% (' + (calc.provisional ? '대상 연도가 끝나지 않아 오늘 등급으로 계산' : year + '-12-31의 등급' + (calc.tier !== calc.tierNow ? ', 지금은 ' + calc.tierNow : '')) + ')'],
-          ['대상 수금액', wonFull(calc.base) + ' (고객사 ' + calc.count + '곳)'], ['산정액', wonFull(calc.calc)]]
+          ['대상 금액', wonFull(calc.base) + ' (고객사 ' + calc.count + '곳)'], ['산정액', wonFull(calc.calc)]]
           .map(function (kv) { return h(F, { key: kv[0] }, h('dt', null, kv[0]), h('dd', null, kv[1] || '-')); })),
-        h(DataTable, { cols: ['고객사', '수금일', '수금액'], empty: '그해에 기록된 수금이 없어요.',
+        h(DataTable, { cols: ['고객사', '수금일·분기 말일', '금액'], empty: '그해에 기록된 수금이나 Router 분기 이용금액이 없어요.',
           rows: calc.items.map(function (it, i) { return h('tr', { key: i }, h(T.TD, null, it.name), h(T.TD, null, h('span', { className: 'num' }, it.date)), h(T.TD, null, h('span', { className: 'num' }, wonFull(it.amount)))); }) }),
         x.st === 'suspended' ? h(Notice, { kind: 'warn', title: '정지된 파트너예요' }, '정지 중인 파트너에게 보너스를 지급할지 확인한 뒤 기안해 주세요.') : null,
         h('div', { className: 'form-grid' },
