@@ -28,7 +28,7 @@ const seed = {
   'partners/u_me/dealReviews/d6': ok({ resale: { status: '승인', at, by: 'u_me' } }),
   'deals/u_me/customers/c6': cust({ name: '[검사] 바다시청', segment: '공공기관 · 지방자치단체', domain: 'bada', dealId: 'd6', contracted: { date: '2026-11-22', domain: 'bada', amount: 300000000, at } }),
   'partners/u_me/customerReviews/c6': paid(300000000),
-  // Timely Router 고객사: 첫 달 수금만 기록했고 수수료는 아직
+  // Timely Router 고객사: 정책이 바뀌기 전에 첫 달 수금만 기록해 둔 고객사(읽기 전용으로 보인다)
   'deals/u_me/items/d7': deal({ customer: '[검사] 사랑라우터', bizno: '101-01-00007', router: 6000000 }),
   'partners/u_me/dealReviews/d7': ok({}),
   'deals/u_me/customers/c7': cust({ name: '[검사] 사랑라우터', segment: '일반기업 · 중견기업', domain: 'sarang', dealId: 'd7', contracted: { date: '2026-11-22', domain: 'sarang', amount: 6000000, at } }),
@@ -218,7 +218,7 @@ export default async function () {
   t = await cardText('[검사] 바다시청');
   check('0원으로 기록하면 정산 완료가 된다', t.includes('정산 완료') && (await store())['partners/u_me/customerReviews/c6'].fee.amount === 0, t);
   t = await cardText('[검사] 사랑라우터');
-  check('일반 파트너의 Router 고객사: 수금액의 5%가 예상 수수료', t.includes('예상 50,000원'), t);
+  check('Router 고객사: 예전 수금은 보이지만 예상 수수료와 지급 버튼이 없다', t.includes('Timely Router · 수수료 없음') && t.includes('1,000,000원') && !t.includes('예상 50,000원') && !t.includes('수수료 지급 기록'), t);
   if (process.env.SHOT) await card('[검사] 바다시청').screenshot({ path: process.env.SHOT.replace(/\.png$/, '-settle.png') });
 
   // ───── KT 별도 트랙 ─────
@@ -244,16 +244,13 @@ export default async function () {
   r = await row('[검사] 다온물산');
   check('KT 파트너의 딜: 수수료율 대신 "KT 별도"', r.includes('1억 원 · KT 별도') && !r.includes('승인 · 별도 협의'), r);
   r = await row('[검사] 사랑라우터');
-  check('KT 파트너의 Router 딜도 "KT 별도"', r.includes('600만 원 · KT 별도'), r);
+  check('Router 딜은 금액만 보인다(수수료율 칸이 없다)', r.includes('600만 원') && !r.includes('600만 원 · '), r);
   await s.side('고객사 진행'); await s.p.getByText(/^전체 \d+$/).first().click(); await s.t(500);
   f = await feeForm('[검사] 마루대학교');
   check('KT 파트너: Timely AI 수수료를 자동으로 계산하지 않는다', f.amount === '' && f.memo.includes('KT 별도 트랙 파트너라 수수료율 표를 적용하지 않아요'), JSON.stringify(f));
   await closeDialog();
   t = await cardText('[검사] 사랑라우터');
-  check('KT 파트너: Router 예상 수수료도 금액 미정', t.includes('금액 미정') && !t.includes('예상 50,000원'), t);
-  f = await feeForm('[검사] 사랑라우터', '수수료 지급 기록');
-  check('KT 파트너: Router 수수료 지급액도 미리 채우지 않는다', f.amount === '' && f.memo.includes('KT 별도 트랙 파트너라'), JSON.stringify(f));
-  await closeDialog();
+  check('KT 파트너: Router 고객사에는 지급할 수수료가 없다', !t.includes('수수료 지급 기록') && !t.includes('예상 50,000원') && !t.includes('본사 처리 대기'), t);
   await s.side('결정 기록');
   t = await body();
   check('결정 기록: 프로그램 트랙 변경', t.includes('프로그램 트랙 변경') && t.includes('일반 프로그램 → KT 별도 트랙'), t.slice(0, 500));
@@ -267,9 +264,9 @@ export default async function () {
   check('재판매 예외 승인 표시', r.includes('재판매 예외 승인') && r.includes('3억 원 · 재판매'), r);
   await s.p.fill('#d-ai', '100000000'); await s.p.fill('#d-router', '10000000'); await s.t(300);
   t = (await form().innerText()).replace(/\s+/g, ' ');
-  check('KT 파트너 딜 폼: 수수료율 표를 적용하지 않는다고 안내한다', t.split('KT 별도 트랙이라 수수료율 표를 적용하지 않아요.').length === 3 && !t.includes('예상 Timely AI 수수료율') && !t.includes('null') && !t.includes('NaN'), t);
+  check('KT 파트너 딜 폼: 수수료율 표를 적용하지 않는다고 안내한다', t.split('KT 별도 트랙이라 수수료율 표를 적용하지 않아요.').length === 2 && t.includes('Timely Router는 영업 이관 수수료를 지급하지 않아요') && !t.includes('예상 Timely AI 수수료율') && !t.includes('null') && !t.includes('NaN'), t);
   await s.tab('고객사 진행');
-  t = await cardText('[검사] 사랑라우터');
+  t = await cardText('[검사] 마루대학교');
   check('KT 파트너 포털의 정산 상자도 금액 미정', t.includes('금액 미정') && t.includes('KT 별도 트랙 파트너라') && !t.includes('0원으로 기록해'), t);
   await s.tab('파트너 정보');
   t = await body();

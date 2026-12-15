@@ -1,7 +1,7 @@
 // 정산(2026-12-10 정함)
 //  Timely AI: 나눠 받아도 수수료는 잔금까지 받은 뒤 한 번 지급(지급 예정일 = 잔금 수금한 달의 다음 달 말일). 최종 금액(계약 − 감액 − 환불)과 그 구간으로 계산.
 //             지급한 뒤 환불하면 줄어든 만큼, 전액 환불이면 전액 돌려받는다.
-//  Timely Router: 청구월을 적어 월별로 수금하고, 첫 유료 청구월부터 6개월 안의 수금마다 5% 지급. 첫 유료 청구월은 같은 식별번호 고객사를 통틀어 본다.
+//  Timely Router: 영업 이관 수수료를 지급하지 않는다(2026-12-14 정함). 수금도 지급도 기록하지 않고, 그 전에 적은 기록은 읽기만 한다.
 import { open, suite, check } from './lib.mjs';
 
 const at = '2026-11-01T00:00:00.000Z';
@@ -24,13 +24,15 @@ const seed = {
   'partners/u_me/dealReviews/d3': ok,
   'deals/u_me/customers/c3': cust({ name: '[검사] 구간공사', domain: 'band', dealId: 'd3', contracted: { date: '2026-11-02', domain: 'band', amount: 60000000, at } }),
   'partners/u_me/customerReviews/c3': base({ partnerContract: { date: '2026-11-05', amount: 60000000, product: 'Timely AI (계약금액 기준)', at, by: 'u_me' } }),
-  // D, E: 같은 식별번호(222-22-22227)의 Timely Router 고객사 둘
+  // D: Timely Router만 계약한 고객사(정산 기록 없음). E: 정책이 바뀌기 전에 Router 수금 두 건과 지급 한 건을 적어 둔 고객사
   'deals/u_me/items/d4': deal({ customer: '[검사] 라우터대학', bizno: '222-22-22227', router: 6000000 }),
   'partners/u_me/dealReviews/d4': ok,
   'deals/u_me/customers/c4': cust({ name: '[검사] 라우터대학', domain: 'router', dealId: 'd4', contracted: { date: '2026-06-02', domain: 'router', amount: 6000000, at } }),
   'partners/u_me/customerReviews/c4': base({ partnerContract: { date: '2026-06-05', amount: 6000000, product: 'Timely Router (후불 · 월별 청구)', at, by: 'u_me' } }),
   'deals/u_me/customers/c5': cust({ name: '[검사] 라우터대학 산학협력단', bizno: '2222222227', domain: 'routerb', contracted: { date: '2026-11-02', domain: 'routerb', amount: 3000000, at } }),
-  'partners/u_me/customerReviews/c5': base({ partnerContract: { date: '2026-11-05', amount: 3000000, product: 'Timely Router (후불 · 월별 청구)', at, by: 'u_me' } }),
+  'partners/u_me/customerReviews/c5': base({ partnerContract: { date: '2026-11-05', amount: 3000000, product: 'Timely Router (후불 · 월별 청구)', at, by: 'u_me' },
+    collections: [{ id: 'k1', billMonth: '2026-11', first: '2026-11', date: '2026-12-08', amount: 500000, at, by: 'u_me', fee: { date: '2026-12-28', amount: 25000, at, by: 'u_me' } },
+      { id: 'k2', billMonth: '2026-12', first: '2026-11', date: '2026-12-10', amount: 500000, at, by: 'u_me' }] }),
   // F: Router만 있는 딜을 연결했고 아직 타임리–고객 계약 전
   'deals/u_me/items/d6': deal({ customer: '[검사] 계약전기업', bizno: '222-22-22227', router: 2000000 }),
   'partners/u_me/dealReviews/d6': ok,
@@ -140,60 +142,35 @@ export default async function () {
   await fill({ amount: '100000' }); await record(); await confirm();
   check('지급하면 정산 완료, 지급한 수수료 250,000원', (await cardText(B)).includes('정산 완료') && (await cardText(B)).includes('지급한 수수료 250,000원'), await cardText(B));
 
-  suite('Timely Router · 월별 수금, 첫 6개월');
+  suite('Timely Router · 수수료 없음, 정산 없음');
   await press(F, /^5\./);
+  check('정산 방식 창에 Timely Router는 수수료가 없다고 적혀 있다', (await s.dialogText()).includes('Timely Router는 영업 이관 수수료를 지급하지 않아서 정산을 기록하지 않아요'), await s.dialogText());
   await record(); await confirm();
   r = await rev('c6');
-  check('Router만 있는 딜을 연결한 고객사는 정산 방식 기본값이 Router', /^Timely Router/.test(r.partnerContract.product), JSON.stringify(r.partnerContract));
+  check('Router만 있는 딜을 연결한 고객사는 정산 방식 기본값이 "정산 안 함"', r.partnerContract.product === 'Timely Router (수수료 없음 · 정산 안 함)', JSON.stringify(r.partnerContract));
+  t = await cardText(F);
+  check('계약을 기록한 Router 고객사: 수금 기록 버튼이 생기지 않는다', t.includes('정산 없음') && !t.includes('고객 대금 수금 기록'), t);
   t = await cardText(D);
-  check('Router 정산 상자: 계약금액·남은 수금액 대신 첫 유료 청구월', t.includes('Timely Router · 후불 · 월별 청구') && t.includes('아직 수금 기록이 없어요') && !t.includes('남은 수금액'), t);
-  await press(D, '7. 고객 대금 수금 기록');
-  await fill({ billMonth: '2026-07', date: '2026-08-10', amount: '1000000' }); await record();
-  dt = await s.dialogText();
-  check('첫 청구월: 수수료 대상 1번째 달, 지급 예정일 2026-09-30, 예상 50,000원', dt.includes('첫 유료 청구월 2026-07부터 1번째 달') && dt.includes('2026-09-30 · 예상 50,000원'), dt);
-  await confirm();
-  r = await rev('c4');
-  check('수금에 청구월과 첫 유료 청구월이 남는다', r.collections[0].billMonth === '2026-07' && r.collections[0].first === '2026-07', JSON.stringify(r.collections));
-  t = await cardText(D);
-  check('수금 한 건마다 수수료 지급 대기', t.includes('본사 처리 대기 · 수수료 지급 1건') && t.includes('2026-07 (1번째 달)') && t.includes('예상 50,000원'), t);
-  await press(D, '수수료 지급 기록');
-  check('Router 지급 창: 5% 기본값과 근거', (await val('amount')) === '50000' && (await s.p.inputValue('#st-memo')).includes('× 5%'), await s.p.inputValue('#st-memo'));
-  await fill({ date: '2026-09-28' }); await record(); await confirm();
-  r = await rev('c4');
-  check('지급은 그 수금에 붙는다', r.collections[0].fee.amount === 50000 && !r.fee, JSON.stringify(r));
-  await press(D, '수금 추가 기록');
-  await fill({ billMonth: '2027-01', date: '2027-02-10', amount: '1000000' }); await record();
-  check('7번째 달 청구분은 수수료 대상이 아니다', (await s.dialogText()).includes('대상 아님 · 첫 유료 청구월 2026-07부터 6개월이 지났어요'), await s.dialogText());
-  await confirm();
-  t = await cardText(D);
-  check('대상 아닌 수금은 지급 대기에 넣지 않는다', t.includes('대상 아님 (첫 6개월이 지남)') && !t.includes('본사 처리 대기 · 수수료 지급'), t);
-  await press(E, '7. 고객 대금 수금 기록');
-  check('같은 식별번호의 다른 고객사: 첫 유료 청구월을 이어받는다', (await s.dialogText()).includes('이 고객사의 첫 유료 청구월은 2026-07이에요'), await s.dialogText());
-  await fill({ billMonth: '2026-12', date: '2027-01-08', amount: '500000' }); await record();
-  check('2026-12 청구분은 6번째 달이라 대상', (await s.dialogText()).includes('첫 유료 청구월 2026-07부터 6번째 달'), await s.dialogText());
-  await confirm();
-  r = await rev('c5');
-  check('다른 고객사 수금에도 첫 유료 청구월 2026-07', r.collections[0].first === '2026-07', JSON.stringify(r.collections));
-  await press(E, '환불 기록');
-  await fill({ date: '2027-01-20', amount: '200000', memo: '과다 청구 정정' }); await record();
-  check('Router 환불: 환불액의 5%(10,000원), 감액은 고를 수 없다', (await s.dialogText()).includes('돌려받을 수수료 10,000원 (자동 계산)'), await s.dialogText());
-  await confirm();
+  check('Router만 계약한 고객사: 정산 단계 없이 완료', t.includes('완료 · 정산 없음') && t.includes('Timely Router는 영업 이관 수수료를 지급하지 않아서 수금과 수수료를 기록하지 않아요') && !t.includes('남은 수금액') && !t.includes('본사 처리 대기'), t);
+  check('Router만 계약한 고객사: 수금·환불·지급 버튼이 없다', (await D().getByRole('button', { name: /수금|환불|수수료 지급|무효/ }).count()) === 0);
   t = await cardText(E);
-  check('지급 전 수수료가 있으면 다음 지급에서 뺀다', t.includes('다음 수수료 지급에서 뺄 금액 10,000원'), t);
-  await press(E, '수수료 지급 기록');
-  check('지급 창: 25,000원에서 10,000원을 뺀 15,000원', (await val('amount')) === '15000' && (await val('offset')) === '10000');
-  await record(); await confirm();
-  check('차감 뒤 회수 필요 없음', !(await cardText(E)).includes('회수 필요') && (await cardText(E)).includes('(회수분 10,000원 차감)'), await cardText(E));
+  check('예전에 적은 Router 수금과 지급은 그대로 보인다', t.includes('정책이 바뀌기 전에 적은 기록') && t.includes('Timely Router · 수수료 없음') && t.includes('지급 2026-12-28 · 25,000원') && t.includes('지급한 수수료 25,000원'), t);
+  check('예전 Router 기록: 지급 대기로 세지 않는다', t.includes('완료 · 정산 없음') && !t.includes('본사 처리 대기') && !t.includes('지급 예정') && !t.includes('예상 25,000원'), t);
+  check('예전 Router 기록: 기록·무효 버튼이 없다', (await E().getByRole('button', { name: /수금|환불|수수료 지급|무효/ }).count()) === 0);
 
   suite('결정 기록과 다른 화면');
   const lg = await logs();
-  check('수금 결정 기록: AI는 잔금 여부, Router는 청구월', lg.some((x) => x.type === 'collected' && x.result.includes('잔금 수금 완료 · 수수료 지급 예정일 2027-02-28')) && lg.some((x) => x.type === 'collected' && x.result.includes('2026-07 청구분')), lg.filter((x) => x.type === 'collected').map((x) => x.result).join(' | '));
+  check('수금 결정 기록에 잔금 여부가 남는다', lg.some((x) => x.type === 'collected' && x.result.includes('잔금 수금 완료 · 수수료 지급 예정일 2027-02-28')), lg.filter((x) => x.type === 'collected').map((x) => x.result).join(' | '));
+  check('Router 수금·지급 기록은 새로 생기지 않는다', !lg.some((x) => /청구분/.test(x.result || '') || / · Timely Router$/.test(x.target || '')), lg.map((x) => x.result).join(' | '));
   await s.side('딜 검토'); await s.p.getByText('전체', { exact: true }).first().click(); await s.t(400);
   await s.p.locator('tbody tr').filter({ hasText: '[검사] 계약전기업' }).first().click(); await s.t(600);
   dt = await s.dialogText();
-  check('딜 검토: 같은 식별번호에 Router 수금이 있으면 신규가 아니라고 알린다', dt.includes('식별번호 222-22-22227') && dt.includes('이미 Timely Router 수금이 있는 고객사예요') && dt.includes('2026-07 청구분부터'), dt);
+  check('딜 검토: Router 금액 옆에 수수료 없음, 신규 고객 안내는 없다', dt.includes('식별번호 222-22-22227') && dt.includes('수수료 없음') && !dt.includes('이미 Timely Router 수금이 있는 고객사예요') && !dt.includes('5%'), dt);
   await s.p.keyboard.press('Escape'); await s.t(300);
-  await s.nav('파트너 포털'); await s.tab('고객사 진행');
+  await s.nav('파트너 포털'); await s.t(400);
+  const dash = (await s.txt('#app')).replace(/\s+/g, ' ');
+  check('판매 실적은 Timely AI 계약금액만 센다(Router 딜 800만 원 제외)', dash.includes('7,000만 원') && !dash.includes('7,800만 원'), dash.slice(0, 700));
+  await s.tab('고객사 진행');
   t = await cardText(A);
   check('파트너 카드: 정산 내역이 보이고 기록 버튼은 없다', t.includes('고객 요청으로 일부 환불') && t.includes('돌려줘야 하는 금액') && !t.includes('수금 추가 기록') && !t.includes('환불·감액 기록'), t);
   check('콘솔 오류 없음', s.errs.length === 0, s.errs.join(' | '));
