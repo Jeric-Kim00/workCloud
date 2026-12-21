@@ -269,15 +269,16 @@ ol.lms-list { list-style: decimal; }
     { name: 'Advanced', min: 100000000, people: 2, tech: 1, refs: 1, desc: '실적 검증 파트너' },
     { name: 'Premier', min: 500000000, people: 4, tech: 2, refs: 3, desc: '전략 파트너' }
   ];
-  // 수수료 구간(딜 1건의 Timely AI 계약금액). 2026-12-07부터 모든 파트너에게 같은 고정 요율을 쓴다. 10억 원 이상은 항상 별도 협의.
+  // 수수료 구간(딜 1건의 Timely AI 계약금액). 2026-12-07부터 모든 파트너에게 같은 고정 요율을 쓴다.
+  // 2026-12-21에 구간을 2억 미만 5% / 2억~5억 8% / 5억~10억 12% / 10억 이상 15%로 바꿨다(그 전: 5천만 미만 5% / ~2억 8% / ~5억 12% / ~10억 15% / 10억 이상 별도 협의).
   // 등급에 따른 차등은 딜 요율이 아니라 연간 등급 보너스(연간 수금액 × 비율, 연 1회 지급)로 둔다.
   // Timely Router는 영업 이관 수수료를 지급하지 않는다(2026-12-14 정함). 파트너는 딜을 등록해 보호를 받는다.
   // 딜에는 "계약기간 전체 예상 이용금액"을 넣는다(2026-12-15 정함. 그 전에 등록한 딜에는 첫 6개월 예상 이용금액이 적혀 있다).
   // 계약한 뒤에는 본사가 분기마다 그 분기의 실 이용금액을 고객사 진행에 적는다(routerUsages, 2026-12-15 정함).
   // 적은 금액은 그 분기 마지막 날 기준으로 등급 판매 실적과 등급 보너스 대상에 들어간다. 보너스율은 Timely AI와 같다. 후불이라 환불은 없다.
   // 2026-12-14 전(신규 고객의 첫 6개월 수금액에 5%)에 적은 Router 정산 기록은 지우지 않고 읽기만 한다.
-  var BAND_LABELS = ['5천만 원 미만', '5천만 원 이상 ~ 2억 원 미만', '2억 원 이상 ~ 5억 원 미만', '5억 원 이상 ~ 10억 원 미만'];
-  var BAND_MIN = [0, 50000000, 200000000, 500000000];
+  var BAND_LABELS = ['2억 원 미만', '2억 원 이상 ~ 5억 원 미만', '5억 원 이상 ~ 10억 원 미만', '10억 원 이상'];
+  var BAND_MIN = [0, 200000000, 500000000, 1000000000];
   var FIXED_AI_RATES = [5, 8, 12, 15];
   var TIER_BONUS = { Registered: 0, Advanced: 1, Premier: 2 };   // 연간 등급 보너스율(%)
   var ROUTER_AMOUNT_LABEL = 'Timely Router 계약기간 전체 예상 이용금액';   // 딜에 넣는 Timely Router 금액
@@ -287,10 +288,10 @@ ol.lms-list { list-style: decimal; }
   var KT_PRICING = { aiRates: null, kt: true };
   function isKt(partner) { return !!partner && partner.track === 'kt'; }
   function pricingOf(partner) { return isKt(partner) ? KT_PRICING : DEFAULT_PRICING; }
-  // 대학교 특별 조건: 본사가 승인한 딜의 Timely AI 수수료율은 5천만 원 미만 5%, 그 이상은 8%를 넘지 않는다.
+  // 대학교 특별 조건: 본사가 승인한 딜의 Timely AI 수수료율은 8%를 넘지 않는다(2026-12-21 구간 변경 뒤에도 8% 상한 유지. 2억 원 미만은 표대로 5%).
   var UNIV_SEGMENTS = ['공공기관 · 국공립대학', '기타 · 사립대학'];
   function isUnivSegment(seg) { return UNIV_SEGMENTS.indexOf(seg) >= 0; }
-  function univCap(amount) { return amount < 50000000 ? 0.05 : 0.08; }
+  function univCap() { return 0.08; }
   function dealAiRate(amount, d, pricing) {
     var r = feeRate(amount, pricing);
     return r != null && d && d.review && d.review.univ && d.review.univ.status === '승인' ? Math.min(r, univCap(amount)) : r;
@@ -311,7 +312,6 @@ ol.lms-list { list-style: decimal; }
   function feeRate(amount, pricing) {
     var rates = (pricing || DEFAULT_PRICING).aiRates;
     if (!rates) return null;   // KT 별도 트랙
-    if (amount >= 1000000000) return null;
     for (var i = BAND_MIN.length - 1; i >= 0; i--) if (amount >= BAND_MIN[i]) return rates[i] / 100;
     return rates[0] / 100;
   }
@@ -738,8 +738,7 @@ ol.lms-list { list-style: decimal; }
     var pr = props.pricing;
     return h(DataTable, { cols: ['Timely AI 딜 계약금액', '수수료율'], rows: BAND_LABELS.map(function (label, i) {
       return h('tr', { key: label }, h(T.TD, null, label), h(T.TD, null, h('span', { className: 'num' }, pr.aiRates[i] + '%')));
-    }).concat([h('tr', { key: 'over' }, h(T.TD, null, '10억 원 이상'), h(T.TD, null, '별도 협의'))],
-      props.aiOnly ? [] : [h('tr', { key: 'router' }, h(T.TD, null, 'Timely Router'), h(T.TD, null, '수수료 없음 · 실 이용금액을 등급 실적·보너스에 반영'))]) });
+    }).concat(props.aiOnly ? [] : [h('tr', { key: 'router' }, h(T.TD, null, 'Timely Router'), h(T.TD, null, '수수료 없음 · 실 이용금액을 등급 실적·보너스에 반영'))]) });
   }
 
   function Unavailable(props) {
@@ -1946,7 +1945,7 @@ ol.lms-list { list-style: decimal; }
           ['p', '영업 이관 수수료는 타임리가 고객 대금을 수금한 뒤, 수금액에 수수료율을 적용해 지급해요.'],
           ['ul', ['Timely AI: 고객이 대금을 나눠 내도 수수료는 잔금까지 들어온 뒤 한 번에 지급해요. 지급일은 잔금을 수금한 달의 다음 달 말일이에요.', 'Timely Router: 영업 이관 수수료는 없어요. 본사가 분기마다 그 분기의 실 이용금액을 고객사 진행에 적어요.', '환불·감액: 계약금액이 줄면 최종 금액과 그 구간의 수수료율로 다시 계산해요. 이미 받은 수수료가 있으면 줄어든 만큼, 전액 환불이면 전액을 타임리에 돌려줘요.', '두 제품을 함께 계약한 고객사는 Timely AI 계약금액만 정산하고, Timely Router는 분기 이용금액만 적어요.']],
           ['h', '수수료율이 정해지는 방식'],
-          ['ul', ['Timely AI 수수료율은 모든 파트너에게 같은 고정 요율이에요. 수수료율표는 포털 "파트너 정보" 탭에서 볼 수 있어요.', 'Timely AI는 딜 1건의 계약금액 구간에 따라 다르게 적용해요. 구간은 5천만 원 미만, 5천만 원 이상 2억 원 미만, 2억 원 이상 5억 원 미만, 5억 원 이상 10억 원 미만이고, 10억 원 이상은 별도 협의예요.', 'Timely Router는 영업 이관 수수료를 지급하지 않아요. 딜을 등록하면 보호는 똑같이 받고, 분기마다 집계한 실 이용금액은 등급 판매 실적과 등급 보너스에 들어가요.', '같은 고객의 딜을 합산해 구간을 정할지는 본사가 딜마다 판단해요.']],
+          ['ul', ['Timely AI 수수료율은 모든 파트너에게 같은 고정 요율이에요. 수수료율표는 포털 "파트너 정보" 탭에서 볼 수 있어요.', 'Timely AI는 딜 1건의 계약금액 구간에 따라 다르게 적용해요. 구간은 2억 원 미만 5%, 2억 원 이상 5억 원 미만 8%, 5억 원 이상 10억 원 미만 12%, 10억 원 이상 15%예요.', 'Timely Router는 영업 이관 수수료를 지급하지 않아요. 딜을 등록하면 보호는 똑같이 받고, 분기마다 집계한 실 이용금액은 등급 판매 실적과 등급 보너스에 들어가요.', '같은 고객의 딜을 합산해 구간을 정할지는 본사가 딜마다 판단해요.']],
           ['h', '연간 등급 보너스'],
           ['p', '딜 수수료와 별도로, Advanced와 Premier 등급은 Timely AI 연간 수금액과 그해 Timely Router 실 이용금액에 등급별 보너스율을 곱한 금액을 연 1회 받아요. 보너스율은 두 제품이 같아요. 보너스율은 포털 "파트너 정보" 탭에서 확인해요.'],
           ['h', '리베이트'],
@@ -1992,7 +1991,7 @@ ol.lms-list { list-style: decimal; }
           ['h', '진행 단계'],
           ['p', '발굴, 제안, PoC, 협상, 계약 완료 순서예요. 단계는 파트너가 직접 바꿔요. "계약 완료"는 타임리와 고객의 계약이 체결된 뒤에 바꿔 주세요. 본사가 승인한 딜만 판매 실적과 등급 진행률에 들어가고, 판매 실적은 최근 12개월 것만 세요.'],
           ['h', '수수료율이 정해지는 기준'],
-          ['ul', ['Timely AI 수수료 구간은 딜의 Timely AI 계약금액으로 판단해요.', '같은 고객의 딜을 합산해 구간을 정할지는 본사가 판단하고, 딜 목록의 "동일 고객 합산"에 합산 또는 개별로 보여요.', 'Timely AI 금액이 10억 원 이상이면 별도 협의 대상이에요.']],
+          ['ul', ['Timely AI 수수료 구간은 딜의 Timely AI 계약금액으로 판단해요.', '같은 고객의 딜을 합산해 구간을 정할지는 본사가 판단하고, 딜 목록의 "동일 고객 합산"에 합산 또는 개별로 보여요.', 'Timely AI 금액이 10억 원 이상이면 15%예요. 별도 협의 구간은 없어요.']],
           ['check', { q: '진행 증빙이 있을 때 딜 보호 기간은 최대 며칠인가요?', o: ['90일', '120일', '180일', '365일'], a: 2, why: '기본 90일에 90일을 한 번 연장할 수 있어요.' }]] },
         { id: 'l3', title: '고객사 진행: PoC에서 정산까지', minutes: 8, blocks: [
           ['p', '"고객사 진행" 탭은 고객사마다 8단계를 한 줄로 보여 줘요. 파트너가 기록하는 단계와 본사가 기록하는 단계가 나뉘어 있고, 지금 누가 처리할 차례인지 배지로 알려 줘요.'],
@@ -2722,7 +2721,7 @@ ol.lms-list { list-style: decimal; }
     var ai = Number(String(f.ai).replace(/,/g, '')) || 0, router = Number(String(f.router).replace(/,/g, '')) || 0;
     var ask = useAsk();
     var kt = !!props.pricing.kt, univOn = f.univ && isUnivSegment(f.segment);
-    var preview = ai && kt ? 'KT 별도 트랙이라 수수료율 표를 적용하지 않아요.' : ai ? (feeRate(ai, props.pricing) === null ? '10억 원 이상이라 별도 협의 대상이에요.' : '예상 Timely AI 수수료율 ' + Math.round(feeRate(ai, props.pricing) * 1000) / 10 + '% (같은 고객 합산 여부는 본사가 판단해요)') : null;
+    var preview = ai && kt ? 'KT 별도 트랙이라 수수료율 표를 적용하지 않아요.' : ai ? (feeRate(ai, props.pricing) === null ? '수수료율을 정하지 못했어요. 본사에 문의해 주세요.' : '예상 Timely AI 수수료율 ' + Math.round(feeRate(ai, props.pricing) * 1000) / 10 + '% (같은 고객 합산 여부는 본사가 판단해요)') : null;
     async function submit(e) {
       e.preventDefault();
       if (!f.customer.trim()) { setMsg({ kind: 'danger', text: '고객사명을 입력해 주세요.' }); return; }
@@ -2770,7 +2769,7 @@ ol.lms-list { list-style: decimal; }
           f.resale ? h(Field, { label: '재판매 예외 사유', required: true, help: '왜 파트너가 계약 주체여야 하는지 적어 주세요(예: 조달 방식, 입찰 공고). 본사가 미리 승인한 건만 재판매로 진행하고, 승인 전에는 영업 이관 구조로 봐요.' },
             h('textarea', { id: 'd-resale', className: 'textarea', value: f.resaleReason, onChange: function (e) { set('resaleReason')(e.target.value); } })) : null,
           isUnivSegment(f.segment) ? h(T.Checkbox, { checked: f.univ, onChange: set('univ'), suffix: h('span', { className: 'body-md-regular' }, '대학교 특별 조건 요청') }) : null,
-          univOn ? h(Field, { label: '요청하는 특별 조건', required: true, help: '고객에게 제안하려는 조건을 적어 주세요. 본사가 승인하면 이 딜의 Timely AI 수수료율은 5천만 원 미만 5%, 그 이상은 8%를 넘지 않아요.' },
+          univOn ? h(Field, { label: '요청하는 특별 조건', required: true, help: '고객에게 제안하려는 조건을 적어 주세요. 본사가 승인하면 이 딜의 Timely AI 수수료율은 8%를 넘지 않아요.' },
             h('textarea', { id: 'd-univ', className: 'textarea', value: f.univReq, onChange: function (e) { set('univReq')(e.target.value); } })) : null)),
       msg ? h(Notice, { kind: msg.kind }, msg.text) : null,
       h('div', null, h(T.Button, { variant: 'primaryFilled', type: 'submit', pending: busy, disabled: busy, prefixIcon: 'Icon16pxIcPlusWhite' }, '딜 등록하기')));
@@ -3136,7 +3135,7 @@ ol.lms-list { list-style: decimal; }
       var lai = Number(ld.ai) || 0, lro = Number(ld.router) || 0;
       if (finalAmount != null && lai && (!lro || settleBoth(c)) && ld.mergeGroup === 1) {   // 두 제품을 따로 정산하면 Timely AI 정산은 AI 계약금액만 본다
         var fr = dealAiRate(finalAmount, ld, DEFAULT_PRICING);
-        if (fr == null) return { amount: null, basis: '최종 금액 ' + won(finalAmount) + '은 10억 원 이상이라 별도 협의 대상이에요.' };
+        if (fr == null) return { amount: null, basis: '최종 금액 ' + won(finalAmount) + '의 수수료율을 정하지 못해 자동으로 계산하지 않았어요.' };
         return { amount: Math.round(got * fr), basis: '받아 둔 금액 ' + won(got) + ' × ' + Math.round(fr * 100) + '% (최종 금액 ' + won(finalAmount) + ' 구간' + (ld.univApplied ? ' · 대학교 특별 조건' : '') + ')' };
       }
       if (!(lai + lro) || (lai && ld.aiRate == null)) return { amount: null, basis: '연결한 딜의 수수료율이 별도 협의라 자동으로 계산하지 않았어요.' };
@@ -3150,7 +3149,7 @@ ol.lms-list { list-style: decimal; }
     var contract = finalAmount != null ? finalAmount : c.hq.partnerContract && Number(c.hq.partnerContract.amount);
     if (ai && !router && contract && d.mergeGroup === 1) {
       var r = dealAiRate(contract, d, DEFAULT_PRICING);
-      if (r == null) return { amount: null, basis: '계약금액 ' + won(contract) + '은 10억 원 이상이라 별도 협의 대상이에요.' };
+      if (r == null) return { amount: null, basis: '계약금액 ' + won(contract) + '의 수수료율을 정하지 못해 자동으로 계산하지 않았어요.' };
       return { amount: Math.round(got * r), basis: '수금액 ' + won(got) + ' × ' + Math.round(r * 100) + '% (계약금액 ' + won(contract) + ' 구간' + (d.univApplied ? ' · 대학교 특별 조건' : '') + ')' + (r !== d.aiRate ? '. 딜 등록 금액 ' + won(ai) + ' 기준으로는 ' + rateLabel(d) + '였어요.' : '') };
     }
     if (!(ai + router) || (ai && d.aiRate == null)) return { amount: null, basis: '수수료율이 별도 협의인 딜이라 자동으로 계산하지 않았어요.' };
@@ -5328,7 +5327,7 @@ ol.lms-list { list-style: decimal; }
             h(Field, { label: '판단', full: true, help: '공공 조달처럼 파트너가 계약 주체여야만 하는 건에 한해 승인해요. 승인하면 이 딜에는 영업 이관 수수료를 적용하지 않아요.' }, h(Radio, { options: ['재판매 승인', '재판매 불가'], value: resaleSel, onValue: setResaleSel })),
             resaleSel === '재판매 승인' ? h(Field, { label: '공급단가·조건 메모', full: true, help: '공급단가는 사업팀이 정해요. 정해진 단가나 확인할 곳을 적어 주세요. 결정 기록에만 남고 파트너에게는 보이지 않아요.' }, h(Input, { id: 'dm-resale-note', value: resaleNote, onValue: setResaleNote })) : null) : null,
           act === '대학교 특별 조건 판단' ? h('div', { className: 'form-grid' },
-            h(Field, { label: '판단', full: true, help: '승인하면 이 딜의 Timely AI 수수료율은 5천만 원 미만 5%, 그 이상은 8%를 넘지 않아요.' + (d.ai ? ' 지금 ' + rateLabel(d) + ' → 승인하면 ' + univRateText + '.' : '') }, h(Radio, { options: ['특별 조건 승인', '승인하지 않음'], value: univSel, onValue: setUnivSel }))) : null,
+            h(Field, { label: '판단', full: true, help: '승인하면 이 딜의 Timely AI 수수료율은 8%를 넘지 않아요.' + (d.ai ? ' 지금 ' + rateLabel(d) + ' → 승인하면 ' + univRateText + '.' : '') }, h(Radio, { options: ['특별 조건 승인', '승인하지 않음'], value: univSel, onValue: setUnivSel }))) : null,
           h(Field, { label: '판단 근거·증빙', required: true }, h('textarea', { id: 'dm-reason', className: 'textarea', value: reason, placeholder: '예: 제안서 제출 확인 / 동일 사업 2차 발주로 판단', onChange: function (ev) { setReason(ev.target.value); } })),
           msg ? h(Notice, { kind: 'danger' }, msg) : null)),
       h('div', { slot: 'buttons' }, h(T.Button, { variant: 'grayScaleFilled', onClick: props.onClose }, actions.length ? '취소' : '닫기'),

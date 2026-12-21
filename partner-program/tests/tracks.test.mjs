@@ -1,7 +1,7 @@
 // 딜 기능 네 가지(2026-12-10 넣음)
 //  직판 겹침: 딜을 승인하려면 영업팀 직판 기록을 확인해야 하고, 딜 등록일 기준 최근 90일 안의 기록이 있으면 승인하지 못한다.
 //  재판매 예외: 파트너가 사유를 적어 요청하고 본사가 판단한다. 승인한 딜은 영업 이관 수수료가 없다.
-//  대학교 특별 조건: 대학 고객의 딜에 요청하고, 승인하면 Timely AI 수수료율이 5천만 원 미만 5%, 그 이상 8%를 넘지 않는다.
+//  대학교 특별 조건: 대학 고객의 딜에 요청하고, 승인하면 Timely AI 수수료율이 8%를 넘지 않는다(2026-12-21 구간 변경 뒤).
 //  KT 별도 트랙: 파트너 관리에서 표시하면 수수료율 표를 적용하지 않는다.
 //  정산과 만나는 곳: 수수료 지급액 기본값(대학교 8%), 재판매·KT 고객사는 자동으로 계산하지 않고 0원으로 정산을 마칠 수 있다.
 import { open, suite, check } from './lib.mjs';
@@ -18,7 +18,7 @@ const seed = {
   'deals/u_me/items/d1': deal({ customer: '[검사] 가람전자', bizno: '101-01-00001', ai: 40000000 }),
   'deals/u_me/items/d2': deal({ customer: '[검사] 나래상사', bizno: '101-01-00002', ai: 100000000 }),
   'deals/u_me/items/d3': deal({ customer: '[검사] 다온물산', bizno: '101-01-00003', ai: 100000000 }),
-  // 대학교 특별 조건이 이미 승인된 딜(3억 원, 표로는 12%)을 연결했고 잔금까지 받은 고객사
+  // 대학교 특별 조건이 이미 승인된 딜(3억 원, 표로도 8%)을 연결했고 잔금까지 받은 고객사
   'deals/u_me/items/d5': deal({ customer: '[검사] 마루대학교', bizno: '101-01-00005', segment: '기타 · 사립대학', ai: 300000000, univAsk: { request: '교육용 3년 약정 할인', at } }),
   'partners/u_me/dealReviews/d5': ok({ univ: { status: '승인', at, by: 'u_me' } }),
   'deals/u_me/customers/c5': cust({ name: '[검사] 마루대학교', domain: 'maru', dealId: 'd5', contracted: { date: '2026-11-22', domain: 'maru', amount: 300000000, at } }),
@@ -83,7 +83,7 @@ export default async function () {
   let d = await dealOf('[검사] 새솔시청');
   check('딜에 재판매 예외 요청과 사유가 저장된다', d && d.resaleAsk && d.resaleAsk.reason.startsWith('조달청 나라장터') && d.univAsk === null && d.bizno === '202-02-00008', JSON.stringify(d));
   r = await row('[검사] 새솔시청');
-  check('딜 표: 판단 전에는 표의 수수료율(12%) 그대로', r.includes('재판매 예외 요청 · 본사 판단 전') && r.includes('3억 원 · 12%'), r);
+  check('딜 표: 판단 전에는 표의 수수료율(8%) 그대로', r.includes('재판매 예외 요청 · 본사 판단 전') && r.includes('3억 원 · 8%'), r);
 
   await s.p.fill('#d-customer', '[검사] 한울대학교'); await s.p.fill('#d-bizno', '202-02-00013');
   await segment('사립대학');
@@ -94,7 +94,7 @@ export default async function () {
   await s.p.fill('#d-univ', '신입생 전원 1년 무상 후 유상 전환');
   await submit();
   check('대학교 특별 조건: Timely AI 금액이 있어야 요청할 수 있다', (await formMsg()).includes('Timely AI 계약금액이 있는 딜만'), await formMsg());
-  await s.p.fill('#d-router', ''); await s.p.fill('#d-ai', '300000000'); await s.p.fill('#d-univ', '');
+  await s.p.fill('#d-router', ''); await s.p.fill('#d-ai', '600000000'); await s.p.fill('#d-univ', '');   // 6억 원: 표로는 12%, 대학교 상한 8%
   await submit();
   check('대학교 특별 조건: 요청 내용을 꼭 적어야 한다', (await formMsg()).includes('요청하는 특별 조건을 적어 주세요.'), await formMsg());
   await s.p.fill('#d-univ', '신입생 전원 1년 무상 후 유상 전환');
@@ -186,7 +186,7 @@ export default async function () {
   await openDeal('[검사] 한울대학교');
   await pick('대학교 특별 조건 판단');
   dt = await s.dialogText();
-  check('판단 칸: 승인하면 바뀌는 수수료율(12% → 8%)', dt.includes('5천만 원 미만 5%, 그 이상은 8%를 넘지 않아요. 지금 12% → 승인하면 8%.') && dt.includes('요청: 신입생 전원 1년 무상 후 유상 전환'), dt);
+  check('판단 칸: 승인하면 바뀌는 수수료율(12% → 8%)', dt.includes('Timely AI 수수료율은 8%를 넘지 않아요. 지금 12% → 승인하면 8%.') && dt.includes('요청: 신입생 전원 1년 무상 후 유상 전환'), dt);
   await s.p.fill('#dm-reason', '대학 본부 공문 확인'); await press();
   dt = await s.dialogText();
   check('확인 팝업: 특별 조건 승인과 수수료율', dt.includes('대학교 특별 조건 판단 · 특별 조건 승인') && dt.includes('Timely AI 수수료율 12% → 8%'), dt);
@@ -194,7 +194,7 @@ export default async function () {
   d = await dealOf('[검사] 한울대학교'); rv = await review(d.id); lg = await lastLog();
   check('대학교 특별 조건 승인이 저장된다', rv.univ && rv.univ.status === '승인' && lg.type === 'univ' && lg.result === '대학교 특별 조건 승인 · Timely AI 수수료율 8% (기본 12%)', JSON.stringify(rv) + ' / ' + JSON.stringify(lg));
   r = await row('[검사] 한울대학교');
-  check('딜 목록: 승인 뒤 8%', r.includes('3억 원 · 8%') && r.includes('대학교 특별 조건 승인'), r);
+  check('딜 목록: 승인 뒤 8%', r.includes('6억 원 · 8%') && r.includes('대학교 특별 조건 승인'), r);
   check('판단을 마치면 대기 안내가 사라진다', !(await body()).includes('판단 대기'));
   await s.side('결정 기록');
   t = await body();
@@ -270,7 +270,7 @@ export default async function () {
   check('KT 파트너 포털의 정산 상자도 금액 미정', t.includes('금액 미정') && t.includes('KT 별도 트랙 파트너라') && !t.includes('0원으로 기록해'), t);
   await s.tab('파트너 정보');
   t = await body();
-  check('파트너 정보: 수수료율 표 대신 KT 안내', t.includes('KT 별도 트랙 파트너예요') && t.includes('프로그램 트랙 KT 별도 트랙') && !t.includes('5천만 원 이상 ~ 2억 원 미만') && t.includes('KT는 별도 트랙으로 운영해서'), t.slice(-900));
+  check('파트너 정보: 수수료율 표 대신 KT 안내', t.includes('KT 별도 트랙 파트너예요') && t.includes('프로그램 트랙 KT 별도 트랙') && !t.includes('2억 원 이상 ~ 5억 원 미만') && t.includes('KT는 별도 트랙으로 운영해서'), t.slice(-900));
   check('콘솔 오류 없음', s.errs.length === 0, s.errs.join(' | '));
   await s.close();
 }

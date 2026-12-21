@@ -14,6 +14,9 @@ export default async function () {
   suite('배지 · 포털에서 모양 고르기와 저장');
   s = await open('portal');
   await s.tab('파트너 정보');
+  // 2026-12-21 수수료 구간: 2억 미만 5% / 2억~5억 8% / 5억~10억 12% / 10억 이상 15% (별도 협의 줄 없음)
+  const fees = await s.p.locator('tr').evaluateAll((rs) => rs.map((r) => r.innerText.replace(/\s+/g, ' ').trim()));
+  check('파트너 정보: 새 수수료율표 4구간', ['2억 원 미만 5%', '2억 원 이상 ~ 5억 원 미만 8%', '5억 원 이상 ~ 10억 원 미만 12%', '10억 원 이상 15%'].every((x) => fees.includes(x)) && !fees.some((x) => x.includes('5천만') || x === '10억 원 이상 별도 협의'), JSON.stringify(fees));
   const box = s.p.locator('.box').filter({ hasText: '공식 파트너 배지' }).first();
   const info = () => box.locator('img.pbadge').evaluate((i) => ({ alt: i.alt, w: i.naturalWidth, h: i.naturalHeight }));
   let i1 = await info();
