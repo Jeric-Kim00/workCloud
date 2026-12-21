@@ -3255,6 +3255,10 @@ ol.lms-list { list-style: decimal; }
     // 계약 이관을 요청한 뒤에는 PoC 단계 버튼을 내지 않는다.
     // ⑦ 수금과 ⑧ 수수료 지급은 여러 번 기록하므로 아래 정산 상자에서 따로 다룬다.
     var actions = props.readOnly ? [] : CSTEPS.filter(function (s) { return s.track !== '정산' && s.owner === props.role && custCan(c, s.key) && !(s.track === 'PoC' && custDone(c, 'contracted')); });
+    // 단계 버튼은 진행 단계 표시 바로 아래에 둔다. 맨 아래에 두면 정산·Router 상자의 버튼처럼 보였다(2026-12-21).
+    var stepRow = actions.length ? h('div', { className: 'row step-actions' }, actions.map(function (s) {
+      return h(T.Button, { key: s.key, size: 'small', variant: st.step && st.step.key === s.key ? 'primaryFilled' : 'grayScaleOutline', onClick: function () { props.onAct(c, s.key); } }, s.no + '. ' + s.label + ' 기록');
+    })) : (props.role === 'partner' && st.owner === 'hq' ? P('body-sm-regular muted', '본사가 처리하면 여기에 바로 반영돼요.') : null);
     return h('div', { className: 'box stack', style: { gap: 16 } },
       h('div', { className: 'between' },
         h('div', { className: 'stack-s', style: { gap: 2 } },
@@ -3262,6 +3266,7 @@ ol.lms-list { list-style: decimal; }
           P('body-sm-regular muted', [segLabel(c.segment), custBizno(c, props.deals) ? '식별번호 ' + biznoFmt(custBizno(c, props.deals)) : '', spaceUrl(lastDomain(c)) || '주소 미정'].filter(function (x) { return x && x !== '-'; }).join(' · '))),
         h(T.Badge, { theme: st.theme, height: '24' }, st.text)),
       h(Stepper, { c: c, detail: true }),
+      stepRow,
       props.deals ? (function () {
         var ld = c.dealId ? props.deals.filter(function (d) { return d.id === c.dealId && (!c.partnerId || d.partnerId === c.partnerId); })[0] : null;
         var locked = custDone(c, 'partnerContract');   // 본사가 계약을 기록한 뒤에는 연결을 바꾸지 않는다
@@ -3280,10 +3285,7 @@ ol.lms-list { list-style: decimal; }
             props.readOnly ? null : h(T.Button, { size: 'small', variant: 'grayScaleOutline', onClick: function () { props.onNewQuote(c); } }, '견적서 작성')));
       })() : null,
       custDone(c, 'partnerContract') ? h(SettleBox, { c: c, role: props.role, readOnly: props.readOnly, deals: props.deals, onAct: props.onAct }) : null,
-      hasRouter(c) ? h(RouterUsageBox, { c: c, role: props.role, readOnly: props.readOnly, onAct: props.onAct }) : null,
-      actions.length ? h('div', { className: 'row' }, actions.map(function (s) {
-        return h(T.Button, { key: s.key, size: 'small', variant: st.step && st.step.key === s.key ? 'primaryFilled' : 'grayScaleOutline', onClick: function () { props.onAct(c, s.key); } }, s.no + '. ' + s.label + ' 기록');
-      })) : (props.role === 'partner' && st.owner === 'hq' ? P('body-sm-regular muted', '본사가 처리하면 여기에 바로 반영돼요.') : null));
+      hasRouter(c) ? h(RouterUsageBox, { c: c, role: props.role, readOnly: props.readOnly, onAct: props.onAct }) : null);
   }
 
   // 정산 상자: 수금, 수수료 지급, 환불·감액, 수수료 회수를 한눈에 보여 준다. 본사 화면에서는 여기서 기록한다.
