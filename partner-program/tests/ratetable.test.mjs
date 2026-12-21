@@ -1,7 +1,8 @@
-// 요율표가 바뀌어도 바뀌기 전에 계약한 딜은 계약할 때의 요율표를 그대로 쓴다(2026-12-21 정함).
-//  2026-12-21 전 요율표: 5천만 미만 5% / ~2억 8% / ~5억 12% / ~10억 15% / 10억 이상 별도 협의
-//  2026-12-21 요율표: 2억 미만 5% / ~5억 8% / ~10억 12% / 10억 이상 15%
+// 새 요율표는 2027-01-01에 계약한 딜부터 쓴다. 그 전에 계약한 건은 협력사 형태로 맺은 계약서를 근거로 한다(2026-12-21 정함).
+//  2027-01-01 요율표: 2억 미만 5% / ~5억 8% / ~10억 12% / 10억 이상 15%
 //  계약 완료 딜은 계약일(계약 완료로 바꾼 날, 연결한 고객사가 있으면 본사가 기록한 타임리–고객 계약일)의 표를 쓰고, 계약 전 딜은 지금 표를 쓴다.
+//  2027-01-01 전에 계약한 딜과 고객사는 수수료율 표를 적용하지 않고 "협력사 계약서"로 보이며, 수수료 지급액을 미리 채우지 않는다.
+//  다른 검사는 요율표 시작일을 앞당겨 돌리므로(tests/lib.mjs), 여기서는 rateFrom: false 로 실제 시작일을 쓴다.
 import { open, suite, check } from './lib.mjs';
 
 const at = '2026-11-01T00:00:00.000Z';
@@ -10,31 +11,39 @@ const ok = { status: '승인', approvedAt: '2026-11-20' };
 const seed = {
   'deals/u_me/items/r1': deal({ customer: '[검사] 예전계약상사', bizno: '101-01-00011', ai: 300000000, stage: '계약 완료', closedAt: '2026-12-01T01:00:00.000Z' }),
   'partners/u_me/dealReviews/r1': ok,
-  'deals/u_me/items/r2': deal({ customer: '[검사] 새계약상사', bizno: '101-01-00012', ai: 300000000, stage: '계약 완료', closedAt: '2026-12-21T01:00:00.000Z' }),
+  'deals/u_me/items/r2': deal({ customer: '[검사] 새계약상사', bizno: '101-01-00012', ai: 300000000, stage: '계약 완료', closedAt: '2027-01-01T01:00:00.000Z' }),
   'partners/u_me/dealReviews/r2': ok,
   'deals/u_me/items/r3': deal({ customer: '[검사] 진행중상사', bizno: '101-01-00013', ai: 300000000 }),
   'partners/u_me/dealReviews/r3': ok,
-  'deals/u_me/items/r4': deal({ customer: '[검사] 예전대형상사', bizno: '101-01-00014', ai: 1200000000, stage: '계약 완료', closedAt: '2026-12-10T01:00:00.000Z' }),
+  'deals/u_me/items/r4': deal({ customer: '[검사] 예전대형상사', bizno: '101-01-00014', ai: 1200000000, stage: '계약 완료', closedAt: '2026-12-31T05:00:00.000Z' }),
   'partners/u_me/dealReviews/r4': ok,
+  // 2026-12에 타임리–고객 계약을 기록하고 잔금까지 받은 고객사(딜 연결 없음, 이름이 같은 진행 중 딜 r3)
+  'deals/u_me/customers/c1': { name: '[검사] 진행중상사', segment: '일반기업 · 중견기업', domain: 'oldc', createdAt: at, contracted: { date: '2026-12-01', domain: 'oldc', amount: 300000000, at } },
+  'partners/u_me/customerReviews/c1': { partnerContract: { date: '2026-12-01', amount: 300000000, at, by: 'u_me' }, spaceDelivered: { date: '2026-12-02', credits: 100, at, by: 'u_me' },
+    collections: [{ id: 'k1', date: '2026-12-10', amount: 300000000, at, by: 'u_me' }] },
 };
 
 export default async function () {
-  const s = await open('portal', { seed });
+  const s = await open('portal', { seed, rateFrom: false });
   await s.tab('딜 등록·관리');
   const row = async (name) => (await s.p.locator('tbody tr').filter({ hasText: name }).first().innerText()).replace(/\s+/g, ' ');
 
-  suite('요율표 변경 · 계약한 딜은 계약 때의 표');
+  suite('요율표 시작일 2027-01-01 · 그 전 계약은 협력사 계약서');
   let t = await row('[검사] 예전계약상사');
-  check('12-21 전에 계약한 3억 원 딜은 이전 표의 12%', t.includes('12% (이전 요율표)'), t);
-  t = await row('[검사] 새계약상사');
-  check('12-21에 계약한 3억 원 딜은 새 표의 8%', t.includes('8%') && !t.includes('이전 요율표'), t);
-  t = await row('[검사] 진행중상사');
-  check('계약 전 3억 원 딜은 지금 표의 8%', t.includes('8%') && !t.includes('이전 요율표'), t);
+  check('2026-12-01에 계약한 3억 원 딜은 "협력사 계약서"', t.includes('협력사 계약서') && !t.includes('12%') && !t.includes('8%'), t);
   t = await row('[검사] 예전대형상사');
-  check('12-21 전에 계약한 12억 원 딜은 이전 표대로 별도 협의', t.includes('별도 협의'), t);
+  check('2026-12-31에 계약한 12억 원 딜도 "협력사 계약서"', t.includes('협력사 계약서') && !t.includes('15%'), t);
+  t = await row('[검사] 새계약상사');
+  check('2027-01-01에 계약한 3억 원 딜은 새 표의 8%', t.includes('8%') && !t.includes('협력사 계약서'), t);
+  t = await row('[검사] 진행중상사');
+  check('계약 전 3억 원 딜은 지금 표의 8%', t.includes('8%') && !t.includes('협력사 계약서'), t);
 
   await s.tab('파트너 정보');
   const info = (await s.txt('#app')).replace(/\s+/g, ' ');
-  check('파트너 정보에 계약 때의 표를 쓴다는 안내', info.includes('바뀌기 전에 계약한 딜은 계약할 때의 요율표를 그대로 써요'), '');
+  check('파트너 정보에 2027-01-01부터 쓰고 그 전은 협력사 계약서를 따른다는 안내', info.includes('이 요율표는 2027-01-01에 계약한 딜부터 써요') && info.includes('협력사 형태로 맺은 계약서를 따르고'), '');
+
+  await s.tab('고객사 진행');
+  const card = (await s.p.locator('.box').filter({ hasText: '[검사] 진행중상사' }).first().innerText()).replace(/\s+/g, ' ');
+  check('2026-12에 계약한 고객사: 정산 상자에 협력사 계약서 기준이라고 알리고 예상 금액은 미정', card.includes('2027-01-01 전에 계약한 건이라 수수료율 표를 적용하지 않아요') && card.includes('금액 미정'), card);
   check('콘솔 오류 없음', s.errs.length === 0, s.errs.join(' / '));
 }

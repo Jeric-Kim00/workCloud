@@ -270,7 +270,8 @@ ol.lms-list { list-style: decimal; }
     { name: 'Premier', min: 500000000, people: 4, tech: 2, refs: 3, desc: '전략 파트너' }
   ];
   // 수수료 구간(딜 1건의 Timely AI 계약금액). 2026-12-07부터 모든 파트너에게 같은 고정 요율을 쓴다.
-  // 2026-12-21에 구간을 2억 미만 5% / 2억~5억 8% / 5억~10억 12% / 10억 이상 15%로 바꿨다(그 전: 5천만 미만 5% / ~2억 8% / ~5억 12% / ~10억 15% / 10억 이상 별도 협의).
+  // 2026-12-21에 구간을 2억 미만 5% / 2억~5억 8% / 5억~10억 12% / 10억 이상 15%로 정했다(그 전 초안: 5천만 미만 5% / ~2억 8% / ~5억 12% / ~10억 15% / 10억 이상 별도 협의).
+  // 이 표는 2027-01-01에 계약한 딜부터 쓴다. 그 전에 계약한 딜은 협력사 형태로 맺은 계약서를 근거로 한다(2026-12-21 정함).
   // 등급에 따른 차등은 딜 요율이 아니라 연간 등급 보너스(연간 수금액 × 비율, 연 1회 지급)로 둔다.
   // Timely Router는 영업 이관 수수료를 지급하지 않는다(2026-12-14 정함). 파트너는 딜을 등록해 보호를 받는다.
   // 딜에는 "계약기간 전체 예상 이용금액"을 넣는다(2026-12-15 정함. 그 전에 등록한 딜에는 첫 6개월 예상 이용금액이 적혀 있다).
@@ -279,11 +280,12 @@ ol.lms-list { list-style: decimal; }
   // 2026-12-14 전(신규 고객의 첫 6개월 수금액에 5%)에 적은 Router 정산 기록은 지우지 않고 읽기만 한다.
   // 요율표가 바뀌어도 바뀌기 전에 계약한 딜은 계약할 때의 요율표를 그대로 쓴다(2026-12-21 정함).
   // 표마다 적용 시작일(from)을 두고, 딜의 계약일(계약 완료 딜)로 표를 고른다. 계약 전 딜은 지금 표를 쓴다. 새 표는 맨 뒤에 더한다.
-  // rates의 null은 별도 협의 구간이다.
+  // rates의 null은 별도 협의 구간이다. legacy 표는 요율이 없는 자리다: 그 기간에 계약한 딜은 협력사 계약서 조건을 따르고 수수료를 자동으로 계산하지 않는다.
+  // 지금 요율표의 적용 시작일(타임리 총계약 구조 시행일). window.__demoRateFrom은 로컬 검사에서만 넣는 값이다(tests/lib.mjs).
+  var RATE_FROM = typeof window.__demoRateFrom === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(window.__demoRateFrom) ? window.__demoRateFrom : '2027-01-01';
   var RATE_TABLES = [
-    { from: '', name: '2026-12-21 전 요율표', labels: ['5천만 원 미만', '5천만 원 이상 ~ 2억 원 미만', '2억 원 이상 ~ 5억 원 미만', '5억 원 이상 ~ 10억 원 미만', '10억 원 이상'],
-      min: [0, 50000000, 200000000, 500000000, 1000000000], rates: [5, 8, 12, 15, null] },
-    { from: '2026-12-21', name: '2026-12-21 요율표', labels: ['2억 원 미만', '2억 원 이상 ~ 5억 원 미만', '5억 원 이상 ~ 10억 원 미만', '10억 원 이상'],
+    { from: '', name: RATE_FROM + ' 전 계약 (협력사 계약서 기준)', legacy: true, labels: [], min: [], rates: [] },
+    { from: RATE_FROM, name: RATE_FROM + ' 요율표', labels: ['2억 원 미만', '2억 원 이상 ~ 5억 원 미만', '5억 원 이상 ~ 10억 원 미만', '10억 원 이상'],
       min: [0, 200000000, 500000000, 1000000000], rates: [5, 8, 12, 15] }
   ];
   var CURRENT_TABLE = RATE_TABLES[RATE_TABLES.length - 1];
@@ -328,6 +330,7 @@ ol.lms-list { list-style: decimal; }
   function feeRate(amount, pricing, on) {
     if (!(pricing || DEFAULT_PRICING).aiRates) return null;   // KT 별도 트랙
     var t = rateTableOn(on), r = t.rates[0];
+    if (t.legacy) return null;   // 2027-01-01 전 계약: 협력사 계약서 기준
     for (var i = t.min.length - 1; i >= 0; i--) if (amount >= t.min[i]) { r = t.rates[i]; break; }
     return r == null ? null : r / 100;
   }
@@ -606,6 +609,7 @@ ol.lms-list { list-style: decimal; }
       d.rateOn = d.stage === '계약 완료' && !dealOut(d) ? dealClosedOn(d) : '';   // 계약한 딜은 계약일의 요율표를 쓴다
       d.rateTable = rateTableOn(d.rateOn);
       d.oldTable = d.rateTable !== CURRENT_TABLE;
+      if (!d.rateNote && d.rateTable.legacy) d.rateNote = 'legacy';   // 2027-01-01 전에 계약한 딜: 협력사 계약서 기준
       d.aiRate = d.ai ? (d.rateNote ? null : dealAiRate(d.bandBase, d, pricing, d.rateOn)) : undefined;
       d.univApplied = d.univState === 'approved' && d.aiRate != null;
       d.protectEndRaw = d.review.approvedAt ? addDays(d.review.approvedAt, d.review.extended ? 180 : 90) : null;
@@ -614,8 +618,9 @@ ol.lms-list { list-style: decimal; }
     });
     return list;
   }
-  function noRateLabel(d) { return d.rateNote === 'resale' ? '재판매' : d.rateNote === 'kt' ? 'KT 별도' : '별도 협의'; }
-  function noRateBasis(d) { return d.rateNote === 'resale' ? '재판매 예외로 승인된 딜이라 영업 이관 수수료가 없어요. 공급단가는 사업팀이 정해요.' : 'KT 별도 트랙 파트너라 수수료율 표를 적용하지 않아요. 별도 계약 조건으로 계산해 주세요.'; }
+  var LEGACY_BASIS = '2027-01-01 전에 계약한 건이라 수수료율 표를 적용하지 않아요. 협력사 형태로 맺은 계약서의 조건으로 계산해 주세요.';
+  function noRateLabel(d) { return d.rateNote === 'resale' ? '재판매' : d.rateNote === 'kt' ? 'KT 별도' : d.rateNote === 'legacy' ? '협력사 계약서' : '별도 협의'; }
+  function noRateBasis(d) { return d.rateNote === 'resale' ? '재판매 예외로 승인된 딜이라 영업 이관 수수료가 없어요. 공급단가는 사업팀이 정해요.' : d.rateNote === 'legacy' ? LEGACY_BASIS : 'KT 별도 트랙 파트너라 수수료율 표를 적용하지 않아요. 별도 계약 조건으로 계산해 주세요.'; }
   function rateLabel(d) { return d.aiRate === undefined ? '-' : d.aiRate === null ? noRateLabel(d) : Math.round(d.aiRate * 100) + '%' + (d.oldTable ? ' (이전 요율표)' : ''); }
   // 딜 상세에 보여 주는 재판매 예외·대학교 특별 조건 줄
   function specialRows(d) {
@@ -629,7 +634,7 @@ ol.lms-list { list-style: decimal; }
     if (dealOut(d)) return { text: DEAL_OUT[d.outcome], theme: 'gray' };
     if (d.review.status === '반려') return { text: d.review.direct && d.review.direct.within ? '반려 · 직판 우선' : '반려', theme: 'red' };
     if (d.review.approvedAt) {
-      var base = d.rateNote === 'resale' ? '승인 · 재판매' : d.aiRate === null && !d.rateNote ? '승인 · 별도 협의' : '승인';
+      var base = d.rateNote === 'resale' ? '승인 · 재판매' : d.aiRate === null && !d.rateNote ? '승인 · 별도 협의' : '승인';   // 협력사 계약서 기준 딜은 수수료율 칸에만 표시한다
       // 계약 완료 전인 딜은 보호 기간이 끝났거나 2주 안에 끝나면 알려 준다.
       var left = d.protectEnd && d.stage !== '계약 완료' ? Math.round((new Date(d.protectEnd + 'T00:00:00Z') - new Date(today() + 'T00:00:00Z')) / 86400000) : null;
       if (left != null && left < 0) return { text: '승인 · 보호 만료', theme: 'gray' };
@@ -751,7 +756,7 @@ ol.lms-list { list-style: decimal; }
   function PricingInfo() {
     return h('div', { className: 'stack-s' },
       h(PricingTable, { pricing: DEFAULT_PRICING }),
-      P('body-sm-regular muted', '수수료율은 모든 파트너에게 같은 고정 요율이라 파트너별로 바꾸지 않아요. 요율표가 바뀌어도 바뀌기 전에 계약한 딜은 계약할 때의 요율표를 그대로 써요. 등급에 따른 차등은 연간 등급 보너스(' + tierBonusText() + ')로 둬요.'));
+      P('body-sm-regular muted', '수수료율은 모든 파트너에게 같은 고정 요율이라 파트너별로 바꾸지 않아요. 이 요율표는 2027-01-01에 계약한 딜부터 써요. 그 전에 계약한 건은 협력사 형태로 맺은 계약서를 따르고, 요율표가 바뀌어도 바뀌기 전에 계약한 딜은 계약할 때의 요율표를 그대로 써요. 등급에 따른 차등은 연간 등급 보너스(' + tierBonusText() + ')로 둬요.'));
   }
   function PricingTable(props) {
     var pr = props.pricing;
@@ -1875,7 +1880,7 @@ ol.lms-list { list-style: decimal; }
         h('div', { className: 'stack-s' }, P('head-sm-bold', '수수료율과 등급 보너스'), P('body-md-regular muted', isKt(partner) ? 'KT는 별도 트랙으로 운영해서 아래 수수료율 표를 적용하지 않아요. 수수료는 별도 계약 조건을 따라요.' : '영업 이관 수수료율은 모든 파트너에게 같은 고정 요율이에요. 타임리가 고객 대금을 받은 뒤 수금액에 적용해요. 같은 고객의 딜을 합산할지는 본사가 판단해요. Timely Router는 영업 이관 수수료를 지급하지 않아요. 분기마다 집계한 실 이용금액은 등급 판매 실적과 등급 보너스에 들어가요.')),
         isKt(partner) ? h(Notice, { title: 'KT 별도 트랙 파트너예요' }, '딜 규모별 수수료율 표를 적용하지 않아요. 조건은 본사 담당자에게 확인해 주세요.')
           : h('div', { className: 'stack-s', style: { maxWidth: 560 } }, h(PricingTable, { pricing: pricingOf(partner) }),
-              P('body-sm-regular muted', '요율표가 바뀌어도 바뀌기 전에 계약한 딜은 계약할 때의 요율표를 그대로 써요. 딜 목록에서 "(이전 요율표)"로 보여요.')),
+              P('body-sm-regular muted', '이 요율표는 2027-01-01에 계약한 딜부터 써요. 그 전에 계약한 딜은 협력사 형태로 맺은 계약서를 따르고 딜 목록에서 "협력사 계약서"로 보여요. 요율표가 바뀌어도 바뀌기 전에 계약한 딜은 계약할 때의 요율표를 그대로 써요.')),
         standing === 'terminated' ? null : h(Notice, { title: '연간 등급 보너스' }, (TIER_BONUS[partner.tier] ? '지금 ' + partner.tier + ' 등급이라 Timely AI 연간 수금액과 그해 Timely Router 실 이용금액의 ' + TIER_BONUS[partner.tier] + '%를 연 1회 더 받아요.' : '지금 등급(' + (partner.tier || 'Registered') + ')에는 등급 보너스가 없어요.') +
           ' 등급별 보너스율은 ' + tierBonusText() + '이고, 딜 수수료율은 등급과 상관없이 같아요. 보너스는 그해 12월 31일의 등급으로 계산하고, 대상 기간과 대상 금액 같은 세부 기준은 정하는 중이에요.' +
           (function () {   // 세부 기준이 정해지기 전의 어림값: 최근 12개월에 본사가 기록한 수금액과 분기별 Router 실 이용금액 × 지금 등급의 보너스율
@@ -3186,7 +3191,9 @@ ol.lms-list { list-style: decimal; }
     var mine = (deals || []).filter(function (d) { return d.partnerId === c.partnerId; });
     if (c.kt || mine.some(function (d) { return d.ktTrack; })) return noRateBasis({ rateNote: 'kt' });
     var ld = c.dealId ? mine.filter(function (d) { return d.id === c.dealId; })[0] : null;
-    return ld && ld.rateNote === 'resale' && !dealOut(ld) && ld.review.status !== '반려' ? noRateBasis(ld) : null;
+    if (ld && ld.rateNote === 'resale' && !dealOut(ld) && ld.review.status !== '반려') return noRateBasis(ld);
+    var pc = c.hq && c.hq.partnerContract;   // 타임리–고객 계약일이 2027-01-01 전이면 협력사 계약서 기준(2026-12-21 정함)
+    return pc && isYmd(pc.date) && rateTableOn(pc.date).legacy ? LEGACY_BASIS : null;
   }
 
   function Stepper(props) {

@@ -51,6 +51,10 @@ export async function open(hash = 'portal', opts = {}) {
   await ctx.addInitScript(fs.readFileSync(path.join(here, 'mock.js'), 'utf8'));
   // opts.seed: 화면이 뜨기 전에 가짜 저장소에 넣어 둘 문서 { '경로': 내용 }
   if (opts.seed) await ctx.addInitScript((seed) => { Object.assign(window.__store, seed); }, opts.seed);
+  // 새 요율표는 2027-01-01에 계약한 딜부터 쓰고, 그 전 계약은 협력사 계약서 기준이라 수수료를 계산하지 않는다.
+  // 수수료 계산을 보는 검사는 2026년 날짜로 계약을 적으므로, 검사에서는 요율표 시작일을 2026-01-01로 앞당긴다.
+  // 시작일 동작 자체를 보는 검사(ratetable)는 opts.rateFrom: false 로 실제 시작일을 쓴다.
+  if (opts.rateFrom !== false) await ctx.addInitScript((d) => { window.__demoRateFrom = d; }, opts.rateFrom || '2026-01-01');
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
