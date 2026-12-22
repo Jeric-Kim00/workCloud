@@ -3,6 +3,7 @@
 //  계약일은 본사가 고객사 카드에 기록한 타임리–고객 계약일만 쓴다(2026-12-21 정함). 그 표를 쓰고, 계약 전 딜과
 //  파트너가 계약 완료로 바꿨지만 본사 기록이 없는 딜은 지금 표로 미리 계산한다.
 //  2027-01-01 전에 계약한 딜과 고객사는 수수료율 표를 적용하지 않고 "협력사 계약서"로 보이며, 수수료 지급액을 미리 채우지 않는다.
+//  2027-01-01 전 계약(본사 계약일 기준)은 판매 실적·계약 딜 수·등급 보너스 대상에 넣지 않는다(2026-12-22 정함).
 //  다른 검사는 요율표 시작일을 앞당겨 돌리므로(tests/lib.mjs), 여기서는 rateFrom: false 로 실제 시작일을 쓴다.
 import { open, suite, check } from './lib.mjs';
 
@@ -59,5 +60,20 @@ export default async function () {
   await s.tab('고객사 진행');
   const card = (await s.p.locator('.box').filter({ hasText: '[검사] 진행중상사' }).first().innerText()).replace(/\s+/g, ' ');
   check('2026-12에 계약한 고객사: 정산 상자에 협력사 계약서 기준이라고 알리고 예상 금액은 미정', card.includes('2027-01-01 전에 계약한 건이라 수수료율 표를 적용하지 않아요') && card.includes('금액 미정'), card);
+  suite('2027-01-01 전 계약은 판매 실적·등급 보너스에서 뺀다');
+  await s.tab('대시보드');
+  const dash = (await s.txt('#app')).replace(/\s+/g, ' ');
+  // 실적에 들어가는 것: 본사 계약일 2027-01-01인 3억 원(r2) + 본사 기록 전 3억 원(r5) = 6억 원. 2026년에 계약한 3억 원(r1)·12억 원(r4)은 뺀다.
+  check('판매 실적은 6억 원이고 2027-01-01 전 계약 2건을 뺐다고 적는다', dash.includes('6억 원') && !dash.includes('21억') && !dash.includes('9억') && dash.includes('2027-01-01 전 계약 2건 제외'), dash.slice(0, 700));
   check('콘솔 오류 없음', s.errs.length === 0, s.errs.join(' / '));
+
+  const a = await open('admin', { seed, rateFrom: false });
+  await a.side('등급 보너스');
+  const brow = (await a.rows()).join(' | ');
+  check('등급 보너스: 2026-12에 계약하고 3억 원을 수금한 고객사는 대상 금액에 들어가지 않는다', brow.includes('한빛아이티') && brow.includes('0원 고객사 0곳') && !brow.includes('300,000,000원'), brow);
+  await a.side('딜 검토'); await a.p.getByText('전체', { exact: true }).first().click(); await a.t(500);
+  await a.p.locator('tbody tr').filter({ hasText: '[검사] 예전계약상사' }).first().click(); await a.t(600);
+  const dt = await a.dialogText();
+  check('딜 창: 2027-01-01 전 계약이라 판매 실적·등급 보너스에 넣지 않는다고 적는다', dt.includes('2027-01-01 전 계약이라 판매 실적·등급 보너스에 넣지 않음'), dt);
+  check('관리자 화면 콘솔 오류 없음', a.errs.length === 0, a.errs.join(' / '));
 }
