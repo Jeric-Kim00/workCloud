@@ -606,7 +606,10 @@ ol.lms-list { list-style: decimal; }
       d.univState = d.review.univ ? (d.review.univ.status === '승인' ? 'approved' : 'denied') : d.univAsk ? 'asked' : null;
       d.ktTrack = !!pricing.kt;
       d.rateNote = d.resaleState === 'approved' ? 'resale' : pricing.kt ? 'kt' : null;   // 수수료율 표를 적용하지 않는 딜(재판매 예외, KT 별도 트랙)
-      d.rateOn = d.stage === '계약 완료' && !dealOut(d) ? dealClosedOn(d) : '';   // 계약한 딜은 계약일의 요율표를 쓴다
+      // 계약일은 본사가 고객사 카드에 기록한 타임리–고객 계약일(⑤)만 쓴다(2026-12-21 정함). 파트너가 계약 완료로 바꾼 날은 쓰지 않고,
+      // 본사 기록 전에는 계약 전 딜처럼 지금 요율표로 미리 계산한다.
+      d.rateOn = d.contractConfirmed && !dealOut(d) ? dealClosedOn(d) : '';
+      d.rateProvisional = d.stage === '계약 완료' && !d.contractConfirmed && !dealOut(d);
       d.rateTable = rateTableOn(d.rateOn);
       d.oldTable = d.rateTable !== CURRENT_TABLE;
       if (!d.rateNote && d.rateTable.legacy) d.rateNote = 'legacy';   // 2027-01-01 전에 계약한 딜: 협력사 계약서 기준
@@ -5320,7 +5323,7 @@ ol.lms-list { list-style: decimal; }
       ['고객사 진행', d.link ? d.link.name + ' · ' + d.link.status : '연결한 고객사 없음'], ['메모', d.memo], ['보호 만료', d.protectEnd || '-']]
       .concat(dealOut(d) ? [[DEAL_OUT[d.outcome], shortDate(d.outcomeAt) + (d.outcomeReason ? ' · ' + d.outcomeReason : '')]] : [])
       .concat([['직판 겹침 확인', directText(rv) || (rv.approvedAt || rv.status === '반려' ? '기록 없음 (이 기준을 넣기 전에 처리했거나 확인 없이 반려한 딜)' : '확인 전')]])
-      .concat(d.oldTable && d.aiRate !== undefined ? [['적용 요율표', d.rateTable.name + ' (계약일 ' + d.rateOn + ')']] : [])
+      .concat(d.oldTable && d.aiRate !== undefined ? [['적용 요율표', d.rateTable.name + ' (계약일 ' + d.rateOn + ')']] : d.rateProvisional && d.ai ? [['적용 요율표', d.rateTable.name + ' (본사가 타임리–고객 계약일을 기록하기 전이라 지금 표로 미리 계산)']] : [])
       .concat(specialRows(d))
       .concat((d.edits || []).length ? [['파트너 수정 이력', editsText(d)]] : []);
     var lg = useLogRetry();
